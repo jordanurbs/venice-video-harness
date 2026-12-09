@@ -1509,6 +1509,28 @@ export const MODELS_SUPPORTING_REFERENCE_IMAGES = new Set([
   'seedance-2-5-us-reference-to-video-private',
   'wan-3-0-prime-pro-reference-to-video',
   'wan-3-0-pro-reference-to-video',
+  // Catalog sync 2026-12-09.
+  'gemini-omni-flash-1-1-reference-to-video',
+  'seedance-2-0-mini-reference-to-video',
+  'seedance-2-0-mini-reference-to-video-basic',
+  'seedance-2-5-edit-video',
+  'seedance-2-5-edit-video-basic',
+  'seedance-2-5-flash-reference-to-video',
+  'seedance-2-5-flash-reference-to-video-basic',
+  'seedance-2-5-flash-edit-video',
+  'seedance-2-5-flash-edit-video-basic',
+  'happywan-reference-to-video',
+  'happywan-video-to-video',
+  'happywan-prime-reference-to-video',
+  'happywan-prime-video-to-video',
+  'minimax-h3-max-recast',
+  'kling-v4-reference-to-video',
+  'kling-v4-video-to-video',
+  'kling-v4-flash-reference-to-video',
+  'kling-v4-flash-video-to-video',
+  'gemini-omni-flash-reference-to-video',
+  'minimax-h3-hyper-reference-to-video',
+  'minimax-h3-chili-reference-to-video',
 ]);
 
 export const MODELS_SUPPORTING_SCENE_IMAGES = new Set([
@@ -1541,6 +1563,11 @@ export const MODELS_SUPPORTING_END_IMAGE = new Set([
   'flux-3-first-last-frame-to-video',
   'kling-v3-turbo-pro-image-to-video',
   'kling-v3-turbo-standard-image-to-video',
+  // Catalog sync 2026-12-09: the description says the lane takes a last frame.
+  'happywan-image-to-video',
+  'happywan-prime-image-to-video',
+  'kling-v4-image-to-video',
+  'flux-3-max-image-to-video',
 ]);
 
 export const MODELS_USING_IMAGE_TAGS = new Set([
@@ -1579,6 +1606,14 @@ export const MODELS_USING_IMAGE_TAGS = new Set([
   'seedance-2-0-fast-reference-to-video-basic',
   'seedance-2-5-reference-to-video-basic',
   'seedance-2-5-us-reference-to-video-private',
+  // Catalog sync 2026-12-09. Seedance Flash and Mini keep the Seedance R2V
+  // @Image grammar. Hyper and Chili state @Image1 in the catalog, like base H3.
+  'seedance-2-5-flash-reference-to-video',
+  'seedance-2-5-flash-reference-to-video-basic',
+  'seedance-2-0-mini-reference-to-video',
+  'seedance-2-0-mini-reference-to-video-basic',
+  'minimax-h3-hyper-reference-to-video',
+  'minimax-h3-chili-reference-to-video',
 ]);
 
 export const MODELS_SUPPORTING_AUDIO_INPUT = new Set([
@@ -1620,6 +1655,17 @@ export const MODELS_SUPPORTING_AUDIO_INPUT = new Set([
   'seedance-2-0-fast-reference-to-video-basic',
   'seedance-2-5-reference-to-video-basic',
   'seedance-2-5-us-reference-to-video-private',
+  // Catalog sync 2026-12-09. audio_input is true on these lanes.
+  'seedance-2-0-mini-reference-to-video',
+  'seedance-2-0-mini-reference-to-video-basic',
+  'seedance-2-5-edit-video',
+  'seedance-2-5-edit-video-basic',
+  'seedance-2-5-flash-reference-to-video',
+  'seedance-2-5-flash-reference-to-video-basic',
+  'seedance-2-5-flash-edit-video',
+  'seedance-2-5-flash-edit-video-basic',
+  'minimax-h3-hyper-reference-to-video',
+  'minimax-h3-chili-reference-to-video',
 ]);
 
 /**
@@ -1658,6 +1704,12 @@ export const MODELS_SUPPORTING_REFERENCE_AUDIO = new Set([
   'seedance-2-0-fast-reference-to-video-basic',
   'seedance-2-5-reference-to-video-basic',
   'seedance-2-5-us-reference-to-video-private',
+  // Catalog sync 2026-12-09. Same Seedance R2V request shape; the catalog
+  // description names reference audio. Not paid-probed on these lanes.
+  'seedance-2-5-flash-reference-to-video',
+  'seedance-2-5-flash-reference-to-video-basic',
+  'seedance-2-0-mini-reference-to-video',
+  'seedance-2-0-mini-reference-to-video-basic',
 ]);
 
 /**
@@ -1707,6 +1759,16 @@ export const MAX_REFERENCE_IMAGES_BY_MODEL: Record<string, number> = {
   'minimax-h3-max-reference-to-video': 9,
   'wan-3-0-reference-to-video': 9,
   'wan-3-0-enhanced-reference-to-video': 9,
+  // Catalog sync 2026-12-09. Flash and Kling 4.0 say "up to 10". Mini uses
+  // the Seedance 2.0 ceiling; its own cap is not stated.
+  'seedance-2-5-flash-reference-to-video': 10,
+  'seedance-2-5-flash-reference-to-video-basic': 10,
+  'seedance-2-0-mini-reference-to-video': 9,
+  'seedance-2-0-mini-reference-to-video-basic': 9,
+  'kling-v4-reference-to-video': 10,
+  'kling-v4-flash-reference-to-video': 10,
+  'kling-v4-video-to-video': 10,
+  'kling-v4-flash-video-to-video': 10,
 };
 
 export const DEFAULT_MAX_REFERENCE_IMAGES = 4;

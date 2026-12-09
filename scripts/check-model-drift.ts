@@ -46,6 +46,8 @@ const KNOWN_UNLISTED = new Set([
   'seedance-2-0-enhanced-reference-to-video', 'seedance-2-0-fast-image-to-video', 'seedance-2-0-fast-reference-to-video',
   'seedance-2-0-fast-text-to-video', 'seedance-2-0-image-to-video', 'seedance-2-0-reference-to-video', 'seedance-2-0-text-to-video',
   'seedance-2-5-image-to-video', 'seedance-2-5-reference-to-video', 'seedance-2-5-enhanced-reference-to-video', 'seedance-2-5-text-to-video',
+  'seedance-2-5-edit-video', 'seedance-2-5-flash-edit-video', 'seedance-2-5-flash-image-to-video', 'seedance-2-5-flash-reference-to-video', 'seedance-2-5-flash-text-to-video',
+  'seedance-2-0-mini-image-to-video', 'seedance-2-0-mini-reference-to-video', 'seedance-2-0-mini-text-to-video',
   'wan-2-7-spicy-image-to-video', 'wan-2.1-pro-image-to-video', 'wan-2.2-a14b-text-to-video', 'wan-2.6-reference-to-video',
   'wan-3-0-enhanced-reference-to-video', 'wan-3-0-enhanced-text-to-video',
 ]);
@@ -86,7 +88,10 @@ async function main(): Promise<number> {
     const c = live.get(id)?.model_spec?.constraints;
     if (!c) continue;
     const issues: string[] = [];
-    if (c.model_type && c.model_type !== spec.type) issues.push(`type ${spec.type} → ${c.model_type}`);
+    // Edit / extend / upscale lanes are `model_type: video` on GET /models.
+    // The registry types them `image-to-video`; there is no third type.
+    const liveType = c.model_type === 'video' ? 'image-to-video' : c.model_type;
+    if (liveType && liveType !== spec.type) issues.push(`type ${spec.type} → ${c.model_type}`);
     for (const [label, reg, liveList] of [
       ['durations', spec.durations, c.durations],
       ['resolutions', spec.resolutions, c.resolutions],

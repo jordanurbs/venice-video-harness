@@ -572,13 +572,13 @@ about to do and wait.
 
 ### Video Models
 
-Live catalog (synced against `GET /api/v1/models?type=video` — 103 entries). Families the harness routes to today; private / `-video-to-video` / `-extend-video` variants exist in the live catalog but aren't surfaced here.
+Live catalog (synced 2026-12-09 against `GET /api/v1/models?type=video` — 170 live entries; the registry also keeps unlisted face-capable twins). Families the harness routes to today; private variants exist in the live catalog but aren't all surfaced here.
 
 | Family | Image-to-Video | Text-to-Video | Max Duration | Audio | Special Features |
 |--------|---------------|---------------|-------------|-------|-----------------|
 | **Seedance 2.0** | i2v, R2V | t2v | 15s | Yes (stereo, lip-sync 8+ langs) | **#1 ranked.** R2V: flat `reference_image_urls`, `@Image` tags. Default routing target. |
 | **Seedance 2.0 Fast** | i2v, R2V | t2v | 15s | Yes | Cheaper / faster Seedance 2.0 variant. Same 4-15s ladder, same provenance gate. |
-| **Seedance 1.5 Pro** | i2v | t2v | 12s | Yes | Older Seedance line; kept for parity. |
+| **Seedance 1.5 Pro** | — | — | — | — | Not in the live catalog as of 2026-12-09, and not registered. |
 | **HappyHorse 1.1** | i2v, R2V (up to 9 refs) | t2v | 15s | Yes (joint single-pass, 7-lang phoneme lip-sync) | **#1 blind-preference T2V + I2V** (Alibaba 15B). 3-15s, 720p/1080p, nine aspect ratios. Best for talking characters + multilingual localization; SFW/commercial-leaning. The `happyhorse` video-family now routes here. |
 | **HappyHorse 1.0** | i2v, R2V | t2v | 15s | Yes | Prior line, kept for back-compat. Livelier hand-camera realism / cinematic grain vs Seedance. |
 | **MiniMax H3** | i2v, R2V (up to 9 refs) | t2v | 15s (**5s floor**) | Yes (native stereo, not toggleable) | Open-weight omni-modal model — one net covers T2V/I2V/reference. **2K is the only resolution** (no draft tier) at ~1/3 the per-second cost of other families; 24fps, 2500-char prompts. The `minimax-h3` video-family routes here. Sub-5s durations are a hard 400. |
@@ -605,14 +605,22 @@ Live catalog (synced against `GET /api/v1/models?type=video` — 103 entries). F
 | **Longcat** | Standard, Distilled | Standard, Distilled | **30s** | No | Longest single-shot for non-talking-head work. |
 | **Vidu Q3** | i2v | t2v | 16s | Yes | `reference_image_urls`. |
 | **OVI** | i2v | — | 5s | Yes | |
+| **Seedance 2.5** | i2v, R2V, Enhanced, Edit | t2v | 30s | Yes | 4–30s. 480p, 720p, 1080p, and 4k on the standard lanes (quoted 2026-12-09). The US private lane stops at 1080p. Flash is a separate row. |
+| **Seedance 2.5 Flash** | i2v, R2V, Edit | t2v | 30s | Yes | 480p and 720p only. No draft mode: the quote answers "This model does not support draft". |
+| **Seedance 2.0 Mini** | i2v, R2V | t2v | 15s | Yes | 4–15s at 480p and 720p. R2V takes reference audio, same shape as Seedance 2.0. |
+| **HappyWan** | i2v, R2V, V2V, extend | t2v | 45s | No | Every integer from 2s to 45s, 720p and 1080p. Prime is the same ladder. i2v takes a last frame. |
+| **Kling 4.0** | i2v, R2V, V2V | t2v | 15s | Yes | 3–15s. R2V and V2V take up to 10 reference images. Flash is the same shape at a lower price. i2v on the standard lane takes a last frame. |
+| **Flux 3 Max** | i2v | t2v | 10s | No | Private. 720p–2160p. i2v takes a last frame. Flux 3 itself also has 1440p and 2160p (quoted 2026-12-09). |
+| **MiniMax H3 Hyper / Chili** | i2v, R2V | t2v | 15s | R2V only | 4–15s. Hyper is 768P; Chili is 720p and 1080p. R2V uses `@Image` tags. |
+| **Topaz** | upscale lanes | — | source length | No | `topaz-video-upscale` plus Starlight, Hyperion, Astra, precision, interpolate, denoise, deblur, and colorize. The queue wants the source duration and an upscale factor. |
 
 > **Seedance face rule (removed 2026-07):** Seedance 2.0 used to reject face-bearing input images that weren't produced by `seedream-v5-lite` / `seedream-v5-lite-edit`. Venice removed that restriction — any image family now works for face-bearing inputs, so the harness uses `nano-banana-2` for all panels. See [Image / Video Family Pairing](#image--video-family-pairing) below.
 
-### Image Models (28 entries)
+### Image Models (61 entries)
 
-`nano-banana-pro`, `nano-banana-2`, `gpt-image-2` (high-quality alternative to `nano-banana-pro`), `gpt-image-1-5`, `flux-2-pro`, `flux-2-max`, `grok-imagine-image`, `grok-imagine-image-quality`, `hunyuan-image-v3`, `imagineart-1.5-pro`, `qwen-image-2`, `qwen-image-2-pro`, `recraft-v4`, `recraft-v4-pro`, `seedream-v4`, `seedream-v5-lite`, `chroma`, `hidream`, `venice-sd35`, `lustify-sdxl`, `lustify-v7`, `lustify-v8`, `wai-Illustrious`, `z-image-turbo`, `ernie-image`, `ernie-image-turbo`, `wan-2-7-text-to-image`, `wan-2-7-pro-text-to-image`, `bria-bg-remover`
+Synced 2026-12-09 against `GET /api/v1/models?type=image`. New since the October registry: `seedream-v5-5`, `seedream-v5-pro`, `grok-imagine-image-2-0`, `krea-3`, `krea-2-turbo`, `krea-v2-large`, `krea-v2-medium`, `flux-3-image`, `flux-3-1-image`, `flux-3-1-image-fast`, `gpt-image-2-5-flare`, `gpt-image-2-5-sunburst`, `gpt-image-2-6-flare`, `gpt-image-2-6-sunburst`, `ideogram-v4`, `ideogram-v4-5`, `ideogram-v4-6`, `luma-uni-1`, `luma-uni-1-max`, `minimax-h3-image`, `muse-image`, `nano-banana-2-1`, `nano-banana-2-lite`, `nano-banana-3`, `qwen-image`, `qwen-image-3`, `qwen-image-3-pro`, `qwen-image-2-1-turbo`, `qwen-image-2-1-pro`, `kling-v4-text-to-image`, `mai-image-2-7`, `mai-image-2-7-flash`.
 
-New since the last sync: `grok-imagine-image`, `grok-imagine-image-quality`, `lustify-v8`, `ernie-image`, `ernie-image-turbo`, `wan-2-7-text-to-image`, `wan-2-7-pro-text-to-image`. Sunset: bare `qwen-image` (use `qwen-image-2`).
+Offline (no longer on the live list): `hidream`, `grok-imagine-image-quality`, `imagineart-1.5-pro`, `ernie-image`, `ernie-image-turbo`. `qwen-image` is listed again.
 
 ### Multi-Edit Models
 
@@ -620,11 +628,11 @@ New since the last sync: `grok-imagine-image`, `grok-imagine-image-quality`, `lu
 
 ### Audio / Music Models
 
-- **TTS**: `tts-kokoro` (50+ voices), `tts-qwen3-0-6b`, `tts-qwen3-1-7b` (style-prompted voices)
-- **Music**: `elevenlabs-music`, `minimax-music-v2`, `minimax-music-v25`, `minimax-music-v26`, `lyria-3-pro`, `ace-step-15`, `stable-audio-25`
+- **TTS**: `tts-kokoro` (50+ voices), `tts-qwen3-0-6b`, `tts-qwen3-1-7b` (style-prompted voices), `tts-xai-v1`, `tts-inworld-1-5-max`, `tts-chatterbox-hd`, `tts-orpheus`, `tts-elevenlabs-turbo-v2-5`, `tts-minimax-speech-02-hd`, `tts-gemini-3-1-flash`, `tts-gradium-v1`
+- **Music**: `elevenlabs-music`, `elevenlabs-music-v2`, `elevenlabs-music-v2-5`, `minimax-music-v2`, `minimax-music-v25`, `minimax-music-v26`, `lyria-3-pro`, `ace-step-15`, `stable-audio-25`, `sonilo-v1-1-music`
 - **Expressive speech / prompt-driven audio**: `seed-audio-1-0` (BytePlus Seed Audio 1.0 — 25 named voices, speed 0.5–2, up to a 2048-char prompt; premium prompt-directed narration/VO via the async audio queue). Use `generate-audio --prompt … [--voice … --speed …]`.
-- **SFX**: `elevenlabs-sound-effects-v2`, `mmaudio-v2-text-to-audio`
-- **TTS (ElevenLabs)**: `elevenlabs-tts-v3`, `elevenlabs-tts-multilingual-v2`
+- **SFX**: `elevenlabs-sound-effects-v2`, `mmaudio-v2-text-to-audio`, `sonilo-v1-1-sound-effects`
+- **TTS (ElevenLabs)**: `elevenlabs-tts-v3`, `elevenlabs-tts-multilingual-v2`, `elevenlabs-tts-v4`, `elevenlabs-tts-v4-turbo`, `elevenlabs-voice-changer`
 
 ### The intelligence model
 

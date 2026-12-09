@@ -3,7 +3,7 @@
 //
 // Canonical source for all available Venice models, their capabilities,
 // and constraints. Updated from the live /api/v1/models endpoint.
-// Last synced: 2026-03-18
+// Last synced: 2026-12-09
 // ---------------------------------------------------------------------------
 
 import type { CameraKeyframe } from './types.js';
@@ -95,11 +95,9 @@ export interface VideoModelSpec {
    * paid call and names `faceCapableTwinId(id)` as the fix; routing
    * (`resolveVideoModel`) never picks a faces-off id for a shot with people.
    *
-   * The flag is set on the `-basic` ids the registry enumerates (Seedance 2.0
-   * today). Venice also lists `seedance-2-5-*-basic`, which the registry does
-   * not carry; a consumer that reads only this field (or `capabilities.json`)
-   * will not see those as faces-off. `isFacesOffModel(id)` is the source of
-   * truth: it reads the flag and falls back to the id shape for unlisted ids.
+   * The flag is set on every `-basic` id the registry enumerates. `isFacesOffModel`
+   * reads it and falls back to the id shape for a Seedance `-basic` spelling the
+   * registry does not list.
    */
   facesOff?: boolean;
   /**
@@ -1059,7 +1057,7 @@ export const VIDEO_MODELS: VideoModelSpec[] = [
   {
     id: 'seedance-2-5-text-to-video', name: 'Seedance 2.5', type: 'text-to-video',
     durations: Array.from({ length: 27 }, (_, i) => `${i + 4}s`),
-    resolutions: ['480p', '720p', '1080p'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    resolutions: ['480p', '720p', '1080p', '4k'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
     audio: true, audioConfigurable: true, audioInput: false, videoInput: false,
     supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
     maxDurationSec: 30, privacy: 'anonymized', offline: false,
@@ -1067,7 +1065,7 @@ export const VIDEO_MODELS: VideoModelSpec[] = [
   {
     id: 'seedance-2-5-image-to-video', name: 'Seedance 2.5', type: 'image-to-video',
     durations: Array.from({ length: 27 }, (_, i) => `${i + 4}s`),
-    resolutions: ['480p', '720p', '1080p'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    resolutions: ['480p', '720p', '1080p', '4k'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
     audio: true, audioConfigurable: true, audioInput: false, videoInput: false,
     supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
     maxDurationSec: 30, privacy: 'anonymized', offline: false,
@@ -1075,7 +1073,7 @@ export const VIDEO_MODELS: VideoModelSpec[] = [
   {
     id: 'seedance-2-5-reference-to-video', name: 'Seedance 2.5 R2V', type: 'image-to-video',
     durations: Array.from({ length: 27 }, (_, i) => `${i + 4}s`),
-    resolutions: ['480p', '720p', '1080p'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    resolutions: ['480p', '720p', '1080p', '4k'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
     audio: true, audioConfigurable: true, audioInput: true, videoInput: true,
     supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
     maxDurationSec: 30, supportsReferenceAudio: true, privacy: 'anonymized', offline: false,
@@ -1084,9 +1082,10 @@ export const VIDEO_MODELS: VideoModelSpec[] = [
     // Seedance 2.5 R2V Enhanced: delisted from GET /models (like 2.0 Enhanced) but
     // live on quote/queue. Quote-probed 2026-10-25: same 4-30s ladder as 2.5 R2V,
     // 720p and 1080p accepted, and the same price as standard 2.5 R2V at 720p.
+    // 4k quoted 2026-12-09 (8s, $9.14, the same figure as standard 2.5 t2v).
     id: 'seedance-2-5-enhanced-reference-to-video', name: 'Seedance 2.5 R2V Enhanced', type: 'image-to-video',
     durations: Array.from({ length: 27 }, (_, i) => `${i + 4}s`),
-    resolutions: ['480p', '720p', '1080p'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    resolutions: ['480p', '720p', '1080p', '4k'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
     audio: true, audioConfigurable: true, audioInput: true, videoInput: true,
     supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
     maxDurationSec: 30, supportsReferenceAudio: true, privacy: 'anonymized', offline: false,
@@ -1470,30 +1469,28 @@ export const VIDEO_MODELS: VideoModelSpec[] = [
   // A wrong `true` is an unbilled 400 at queue; a wrong `false` only sends a
   // plainer request. Wan 3.0 Pro / Prime Pro also accept 2s, held back like
   // base Wan 3.0 (closestValidDuration would send 3s shots as 2s).
-  // Not added yet:
-  //   - Gemini Omni Flash 1.1 Edit, HappyHorse 1.0 Edit, Kling V3 Pro/Standard
-  //     Motion Control: quote rejects them even with a video_url, so the
-  //     request shape is unknown.
-  //   - Gemini Omni Flash R2V (1.0 and 1.1): reference shape unknown.
-  //   - Seedance 1.5 Pro and 2.0 Mini -basic: their face-capable twins aren't
-  //     registered, and prompt-builder swaps to the twin on shots with people.
+  // The lanes this note used to leave out (Gemini Omni Flash R2V and Edit,
+  // HappyHorse 1.0 Edit, Kling V3 motion control, Seedance 2.0 Mini) are in
+  // the 2026-12-09 block. Quote without a video had looked like a rejection;
+  // with the field named, those lanes require video_url. Seedance 1.5 Pro is
+  // not in the live catalog.
   { // no registered base
     id: 'flux-3-first-last-frame-to-video', name: 'Flux 3 First Last Frame', type: 'image-to-video',
-    durations: ['5s', '10s', '15s', '20s'], resolutions: ['720p', '1080p'], aspectRatios: ['auto', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16', '9:21'],
+    durations: ['5s', '10s', '15s', '20s'], resolutions: ['720p', '1080p', '1440p', '2160p'], aspectRatios: ['auto', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16', '9:21'],
     audio: true, audioConfigurable: false, audioInput: false, videoInput: false,
     supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: true,
     maxDurationSec: 20, privacy: 'anonymized', offline: false,
   },
   { // no registered base
     id: 'flux-3-image-to-video', name: 'Flux 3', type: 'image-to-video',
-    durations: ['5s', '10s', '15s', '20s'], resolutions: ['720p', '1080p'], aspectRatios: ['auto', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16', '9:21'],
+    durations: ['5s', '10s', '15s', '20s'], resolutions: ['720p', '1080p', '1440p', '2160p'], aspectRatios: ['auto', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16', '9:21'],
     audio: true, audioConfigurable: false, audioInput: false, videoInput: false,
     supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
     maxDurationSec: 20, privacy: 'anonymized', offline: false,
   },
   { // no registered base
     id: 'flux-3-text-to-video', name: 'Flux 3', type: 'text-to-video',
-    durations: ['5s', '10s', '15s', '20s'], resolutions: ['720p', '1080p'], aspectRatios: ['auto', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16', '9:21'],
+    durations: ['5s', '10s', '15s', '20s'], resolutions: ['720p', '1080p', '1440p', '2160p'], aspectRatios: ['auto', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16', '9:21'],
     audio: true, audioConfigurable: false, audioInput: false, videoInput: false,
     supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
     maxDurationSec: 20, privacy: 'anonymized', offline: false,
@@ -1654,21 +1651,21 @@ export const VIDEO_MODELS: VideoModelSpec[] = [
   },
   { // twin of seedance-2-5-image-to-video
     id: 'seedance-2-5-image-to-video-basic', name: 'Seedance 2.5 (basic)', type: 'image-to-video',
-    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s'], resolutions: ['480p', '720p', '1080p'], aspectRatios: [],
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s'], resolutions: ['480p', '720p', '1080p', '4k'], aspectRatios: [],
     audio: true, audioConfigurable: true, audioInput: false, videoInput: false,
     supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
     maxDurationSec: 30, facesOff: true, privacy: 'anonymized', offline: false,
   },
   { // twin of seedance-2-5-reference-to-video
     id: 'seedance-2-5-reference-to-video-basic', name: 'Seedance 2.5 R2V (basic)', type: 'image-to-video',
-    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s'], resolutions: ['480p', '720p', '1080p'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s'], resolutions: ['480p', '720p', '1080p', '4k'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
     audio: true, audioConfigurable: true, audioInput: true, videoInput: true,
     supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
     maxDurationSec: 30, supportsReferenceAudio: true, facesOff: true, privacy: 'anonymized', offline: false,
   },
   { // twin of seedance-2-5-text-to-video
     id: 'seedance-2-5-text-to-video-basic', name: 'Seedance 2.5 (basic)', type: 'text-to-video',
-    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s'], resolutions: ['480p', '720p', '1080p'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s'], resolutions: ['480p', '720p', '1080p', '4k'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
     audio: true, audioConfigurable: true, audioInput: false, videoInput: false,
     supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
     maxDurationSec: 30, facesOff: true, privacy: 'anonymized', offline: false,
@@ -1757,6 +1754,439 @@ export const VIDEO_MODELS: VideoModelSpec[] = [
     supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
     maxDurationSec: 30, privacy: 'anonymized', offline: false,
   },
+  // -- Catalog sync 2026-12-09 ---------------------------------------------
+  // Lanes GET /models listed that the registry did not, plus the unlisted
+  // face-capable Seedance twins quote still prices (same pattern as
+  // Seedance 2.0 / 2.5). Durations, resolutions, aspects and the audio
+  // flags are the live constraints. Quote on 2026-12-09 accepted a
+  // minimal body for every text / image / reference lane below, and
+  // answered "video_url: Required" for the edit, extend, motion-control,
+  // recast and Topaz lanes — that is the request shape the October sync
+  // could not see, because the quote was sent without a video.
+  // Seedance Edit is the exception: quote asks for
+  // reference_video_total_duration, not video_url, so videoInput stays
+  // false. The generator does not send that field yet.
+  // Seedance 2.5 Flash has no draft mode (quote: "This model does not
+  // support draft", 2026-11-18). A draft helper must exclude `-flash-`.
+  // Reference-audio and @Image tags are set only where this family was
+  // already probed (Seedance R2V) or the catalog states the citation
+  // grammar (MiniMax H3 Hyper / Chili, same as base H3). Kling 4.0 R2V
+  // keeps a start frame ("optional start frame"), so it is not pure
+  // reference. End frames are set where the description says the lane
+  // takes a last frame and the harness already sends end_image_url.
+  {
+    id: 'gemini-omni-flash-1-1-reference-to-video', name: 'Gemini Omni Flash 1.1 R2V', type: 'image-to-video',
+    durations: ['4s', '6s', '8s', '10s'], resolutions: ['360p', '720p', '1080p', '4k'], aspectRatios: ['16:9', '9:16'],
+    audio: false, audioConfigurable: false, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 10, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires video_url
+    id: 'gemini-omni-flash-1-1-video-to-video', name: 'Gemini Omni Flash 1.1 Edit', type: 'image-to-video',
+    durations: ['Auto'], resolutions: ['360p', '720p', '1080p', '4k'], aspectRatios: [],
+    audio: false, audioConfigurable: false, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 0, privacy: 'anonymized', offline: false,
+  },
+  { // unlisted face-capable twin; quote 2026-12-09
+    id: 'seedance-2-0-mini-text-to-video', name: 'Seedance 2.0 Mini', type: 'text-to-video',
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s'], resolutions: ['720p', '480p'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    audio: true, audioConfigurable: true, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 15, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'seedance-2-0-mini-text-to-video-basic', name: 'Seedance 2.0 Mini (basic)', type: 'text-to-video',
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s'], resolutions: ['720p', '480p'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    audio: true, audioConfigurable: true, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 15, facesOff: true, privacy: 'anonymized', offline: false,
+  },
+  { // unlisted face-capable twin; quote 2026-12-09
+    id: 'seedance-2-0-mini-image-to-video', name: 'Seedance 2.0 Mini', type: 'image-to-video',
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s'], resolutions: ['720p', '480p'], aspectRatios: [],
+    audio: true, audioConfigurable: true, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 15, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'seedance-2-0-mini-image-to-video-basic', name: 'Seedance 2.0 Mini (basic)', type: 'image-to-video',
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s'], resolutions: ['720p', '480p'], aspectRatios: [],
+    audio: true, audioConfigurable: true, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 15, facesOff: true, privacy: 'anonymized', offline: false,
+  },
+  { // unlisted face-capable twin; quote 2026-12-09
+    id: 'seedance-2-0-mini-reference-to-video', name: 'Seedance 2.0 Mini R2V', type: 'image-to-video',
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s'], resolutions: ['720p', '480p'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    audio: true, audioConfigurable: true, audioInput: true, videoInput: false,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 15, supportsReferenceAudio: true, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'seedance-2-0-mini-reference-to-video-basic', name: 'Seedance 2.0 Mini R2V (basic)', type: 'image-to-video',
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s'], resolutions: ['720p', '480p'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    audio: true, audioConfigurable: true, audioInput: true, videoInput: false,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 15, supportsReferenceAudio: true, facesOff: true, privacy: 'anonymized', offline: false,
+  },
+  { // unlisted face-capable twin; quote 2026-12-09
+    id: 'seedance-2-5-edit-video', name: 'Seedance 2.5 Edit', type: 'image-to-video',
+    durations: ['Auto'], resolutions: ['4k', '1080p', '720p', '480p'], aspectRatios: [],
+    audio: true, audioConfigurable: true, audioInput: true, videoInput: false,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 0, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires reference_video_total_duration, not video_url
+    id: 'seedance-2-5-edit-video-basic', name: 'Seedance 2.5 Edit (basic)', type: 'image-to-video',
+    durations: ['Auto'], resolutions: ['4k', '1080p', '720p', '480p'], aspectRatios: [],
+    audio: true, audioConfigurable: true, audioInput: true, videoInput: false,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 0, facesOff: true, privacy: 'anonymized', offline: false,
+  },
+  { // unlisted face-capable twin; quote 2026-12-09
+    id: 'seedance-2-5-flash-text-to-video', name: 'Seedance 2.5 Flash', type: 'text-to-video',
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s'], resolutions: ['720p', '480p'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    audio: true, audioConfigurable: true, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 30, privacy: 'anonymized', offline: false,
+  },
+  { // no draft mode
+    id: 'seedance-2-5-flash-text-to-video-basic', name: 'Seedance 2.5 Flash (basic)', type: 'text-to-video',
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s'], resolutions: ['720p', '480p'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    audio: true, audioConfigurable: true, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 30, facesOff: true, privacy: 'anonymized', offline: false,
+  },
+  { // unlisted face-capable twin; quote 2026-12-09
+    id: 'seedance-2-5-flash-image-to-video', name: 'Seedance 2.5 Flash', type: 'image-to-video',
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s'], resolutions: ['720p', '480p'], aspectRatios: [],
+    audio: true, audioConfigurable: true, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 30, privacy: 'anonymized', offline: false,
+  },
+  { // no draft mode
+    id: 'seedance-2-5-flash-image-to-video-basic', name: 'Seedance 2.5 Flash (basic)', type: 'image-to-video',
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s'], resolutions: ['720p', '480p'], aspectRatios: [],
+    audio: true, audioConfigurable: true, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 30, facesOff: true, privacy: 'anonymized', offline: false,
+  },
+  { // unlisted face-capable twin; quote 2026-12-09
+    id: 'seedance-2-5-flash-reference-to-video', name: 'Seedance 2.5 Flash R2V', type: 'image-to-video',
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s'], resolutions: ['720p', '480p'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    audio: true, audioConfigurable: true, audioInput: true, videoInput: false,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 30, supportsReferenceAudio: true, privacy: 'anonymized', offline: false,
+  },
+  { // no draft mode
+    id: 'seedance-2-5-flash-reference-to-video-basic', name: 'Seedance 2.5 Flash R2V (basic)', type: 'image-to-video',
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s'], resolutions: ['720p', '480p'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    audio: true, audioConfigurable: true, audioInput: true, videoInput: false,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 30, supportsReferenceAudio: true, facesOff: true, privacy: 'anonymized', offline: false,
+  },
+  { // unlisted face-capable twin; quote 2026-12-09
+    id: 'seedance-2-5-flash-edit-video', name: 'Seedance 2.5 Flash Edit', type: 'image-to-video',
+    durations: ['Auto'], resolutions: ['720p', '480p'], aspectRatios: [],
+    audio: true, audioConfigurable: true, audioInput: true, videoInput: false,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 0, privacy: 'anonymized', offline: false,
+  },
+  { // no draft mode
+    id: 'seedance-2-5-flash-edit-video-basic', name: 'Seedance 2.5 Flash Edit (basic)', type: 'image-to-video',
+    durations: ['Auto'], resolutions: ['720p', '480p'], aspectRatios: [],
+    audio: true, audioConfigurable: true, audioInput: true, videoInput: false,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 0, facesOff: true, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'happywan-text-to-video', name: 'HappyWan', type: 'text-to-video',
+    durations: ['2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s', '31s', '32s', '33s', '34s', '35s', '36s', '37s', '38s', '39s', '40s', '41s', '42s', '43s', '44s', '45s'], resolutions: ['1080p', '720p', '480p'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    audio: true, audioConfigurable: true, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 45, privacy: 'anonymized', offline: false,
+  },
+  { // last frame, from the catalog description
+    id: 'happywan-image-to-video', name: 'HappyWan', type: 'image-to-video',
+    durations: ['2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s', '31s', '32s', '33s', '34s', '35s', '36s', '37s', '38s', '39s', '40s', '41s', '42s', '43s', '44s', '45s'], resolutions: ['1080p', '720p', '480p'], aspectRatios: ['adaptive', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    audio: true, audioConfigurable: true, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: true,
+    maxDurationSec: 45, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'happywan-reference-to-video', name: 'HappyWan Reference', type: 'image-to-video',
+    durations: ['2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s', '31s', '32s', '33s', '34s', '35s', '36s', '37s', '38s', '39s', '40s', '41s', '42s', '43s', '44s', '45s'], resolutions: ['1080p', '720p', '480p'], aspectRatios: ['adaptive', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    audio: true, audioConfigurable: true, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 45, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires video_url
+    id: 'happywan-video-to-video', name: 'HappyWan Edit', type: 'image-to-video',
+    durations: ['Auto'], resolutions: ['1080p', '720p', '480p'], aspectRatios: ['adaptive'],
+    audio: true, audioConfigurable: true, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 0, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires video_url
+    id: 'happywan-extend-video', name: 'HappyWan Extend', type: 'image-to-video',
+    durations: ['2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s', '31s', '32s', '33s', '34s', '35s', '36s', '37s', '38s', '39s', '40s', '41s', '42s', '43s', '44s', '45s'], resolutions: ['1080p', '720p', '480p'], aspectRatios: ['adaptive'],
+    audio: true, audioConfigurable: true, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 45, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'happywan-prime-text-to-video', name: 'HappyWan Prime', type: 'text-to-video',
+    durations: ['2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s', '31s', '32s', '33s', '34s', '35s', '36s', '37s', '38s', '39s', '40s', '41s', '42s', '43s', '44s', '45s'], resolutions: ['1080p', '720p', '480p'], aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    audio: true, audioConfigurable: true, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 45, privacy: 'anonymized', offline: false,
+  },
+  { // last frame, from the catalog description
+    id: 'happywan-prime-image-to-video', name: 'HappyWan Prime', type: 'image-to-video',
+    durations: ['2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s', '31s', '32s', '33s', '34s', '35s', '36s', '37s', '38s', '39s', '40s', '41s', '42s', '43s', '44s', '45s'], resolutions: ['1080p', '720p', '480p'], aspectRatios: ['adaptive', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    audio: true, audioConfigurable: true, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: true,
+    maxDurationSec: 45, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'happywan-prime-reference-to-video', name: 'HappyWan Prime Reference', type: 'image-to-video',
+    durations: ['2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s', '31s', '32s', '33s', '34s', '35s', '36s', '37s', '38s', '39s', '40s', '41s', '42s', '43s', '44s', '45s'], resolutions: ['1080p', '720p', '480p'], aspectRatios: ['adaptive', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    audio: true, audioConfigurable: true, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 45, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires video_url
+    id: 'happywan-prime-video-to-video', name: 'HappyWan Prime Edit', type: 'image-to-video',
+    durations: ['Auto'], resolutions: ['1080p', '720p', '480p'], aspectRatios: ['adaptive'],
+    audio: true, audioConfigurable: true, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 0, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires video_url
+    id: 'happywan-prime-extend-video', name: 'HappyWan Prime Extend', type: 'image-to-video',
+    durations: ['2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s', '31s', '32s', '33s', '34s', '35s', '36s', '37s', '38s', '39s', '40s', '41s', '42s', '43s', '44s', '45s'], resolutions: ['1080p', '720p', '480p'], aspectRatios: ['adaptive'],
+    audio: true, audioConfigurable: true, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 45, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires video_url
+    id: 'happyhorse-1-0-video-to-video', name: 'HappyHorse 1.0 Edit', type: 'image-to-video',
+    durations: ['Auto'], resolutions: ['1080p', '720p'], aspectRatios: [],
+    audio: true, audioConfigurable: false, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 0, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires video_url
+    id: 'minimax-h3-max-recast', name: 'MiniMax H3 Max Recast', type: 'image-to-video',
+    durations: ['Auto'], resolutions: ['768P', '1080P'], aspectRatios: [],
+    audio: false, audioConfigurable: false, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 0, privacy: 'private', offline: false,
+  },
+  { // quote requires video_url
+    id: 'kling-v3-pro-motion-control', name: 'Kling V3 Pro Motion Control', type: 'image-to-video',
+    durations: ['Auto'], resolutions: [], aspectRatios: [],
+    audio: false, audioConfigurable: false, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 0, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires video_url
+    id: 'kling-v3-standard-motion-control', name: 'Kling V3 Standard Motion Control', type: 'image-to-video',
+    durations: ['Auto'], resolutions: [], aspectRatios: [],
+    audio: false, audioConfigurable: false, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 0, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'kling-v4-text-to-video', name: 'Kling 4.0', type: 'text-to-video',
+    durations: ['3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s'], resolutions: ['720p', '1080p', '4k'], aspectRatios: ['16:9', '9:16', '1:1', '21:9'],
+    audio: true, audioConfigurable: false, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 30, privacy: 'anonymized', offline: false,
+  },
+  { // last frame, from the catalog description
+    id: 'kling-v4-image-to-video', name: 'Kling 4.0', type: 'image-to-video',
+    durations: ['3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s'], resolutions: ['720p', '1080p', '4k'], aspectRatios: [],
+    audio: true, audioConfigurable: false, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: true,
+    maxDurationSec: 30, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'kling-v4-reference-to-video', name: 'Kling 4.0 R2V', type: 'image-to-video',
+    durations: ['3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s', '21s', '22s', '23s', '24s', '25s', '26s', '27s', '28s', '29s', '30s'], resolutions: ['720p', '1080p', '4k'], aspectRatios: ['auto', '16:9', '9:16', '1:1', '21:9'],
+    audio: true, audioConfigurable: false, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 30, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires video_url
+    id: 'kling-v4-video-to-video', name: 'Kling 4.0 Edit', type: 'image-to-video',
+    durations: ['Auto'], resolutions: ['720p', '1080p', '4k'], aspectRatios: [],
+    audio: true, audioConfigurable: false, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 0, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'kling-v4-flash-text-to-video', name: 'Kling 4.0 Flash', type: 'text-to-video',
+    durations: ['3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s'], resolutions: ['720p'], aspectRatios: ['16:9', '9:16', '1:1', '21:9'],
+    audio: true, audioConfigurable: false, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 20, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'kling-v4-flash-image-to-video', name: 'Kling 4.0 Flash', type: 'image-to-video',
+    durations: ['3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s'], resolutions: ['720p'], aspectRatios: [],
+    audio: true, audioConfigurable: false, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 20, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'kling-v4-flash-reference-to-video', name: 'Kling 4.0 Flash R2V', type: 'image-to-video',
+    durations: ['3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s'], resolutions: ['720p'], aspectRatios: ['auto', '16:9', '9:16', '1:1', '21:9'],
+    audio: true, audioConfigurable: false, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 20, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires video_url
+    id: 'kling-v4-flash-video-to-video', name: 'Kling 4.0 Flash Edit', type: 'image-to-video',
+    durations: ['Auto'], resolutions: ['720p'], aspectRatios: [],
+    audio: true, audioConfigurable: false, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 0, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'gemini-omni-flash-reference-to-video', name: 'Gemini Omni Flash R2V', type: 'image-to-video',
+    durations: ['4s', '6s', '8s', '10s'], resolutions: [], aspectRatios: ['16:9', '9:16'],
+    audio: false, audioConfigurable: false, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 10, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires video_url
+    id: 'flux-3-extend-video', name: 'Flux 3 Extend', type: 'image-to-video',
+    durations: ['5s', '10s', '15s', '20s'], resolutions: ['720p', '1080p', '1440p', '2160p'], aspectRatios: ['auto', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16', '9:21'],
+    audio: true, audioConfigurable: false, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 20, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'flux-3-max-text-to-video', name: 'Flux 3 Max', type: 'text-to-video',
+    durations: ['5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s'], resolutions: ['720p', '1080p'], aspectRatios: ['auto', '21:9', '2:1', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    audio: true, audioConfigurable: false, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 20, privacy: 'private', offline: false,
+  },
+  { // last frame, from the catalog description
+    id: 'flux-3-max-image-to-video', name: 'Flux 3 Max', type: 'image-to-video',
+    durations: ['5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s', '16s', '17s', '18s', '19s', '20s'], resolutions: ['720p', '1080p'], aspectRatios: ['auto', '21:9', '2:1', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    audio: true, audioConfigurable: false, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: true,
+    maxDurationSec: 20, privacy: 'private', offline: false,
+  },
+  { // quote requires video_url
+    id: 'topaz-video-precision', name: 'Topaz Video Precision', type: 'image-to-video',
+    durations: [], resolutions: [], aspectRatios: [],
+    audio: false, audioConfigurable: false, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 300, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires video_url
+    id: 'topaz-video-starlight', name: 'Topaz Video Starlight', type: 'image-to-video',
+    durations: [], resolutions: [], aspectRatios: [],
+    audio: false, audioConfigurable: false, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 300, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires video_url
+    id: 'topaz-video-starlight-fast', name: 'Topaz Video Starlight Fast', type: 'image-to-video',
+    durations: [], resolutions: [], aspectRatios: [],
+    audio: false, audioConfigurable: false, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 300, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires video_url
+    id: 'topaz-video-astra', name: 'Topaz Video Astra', type: 'image-to-video',
+    durations: [], resolutions: [], aspectRatios: [],
+    audio: false, audioConfigurable: false, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 300, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires video_url
+    id: 'topaz-video-hyperion', name: 'Topaz Video Hyperion', type: 'image-to-video',
+    durations: [], resolutions: [], aspectRatios: [],
+    audio: false, audioConfigurable: false, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 300, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires video_url
+    id: 'topaz-video-interpolate', name: 'Topaz Video Interpolate', type: 'image-to-video',
+    durations: [], resolutions: [], aspectRatios: [],
+    audio: false, audioConfigurable: false, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 300, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires video_url
+    id: 'topaz-video-denoise', name: 'Topaz Video Denoise', type: 'image-to-video',
+    durations: [], resolutions: [], aspectRatios: [],
+    audio: false, audioConfigurable: false, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 300, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires video_url
+    id: 'topaz-video-deblur', name: 'Topaz Video Deblur', type: 'image-to-video',
+    durations: [], resolutions: [], aspectRatios: [],
+    audio: false, audioConfigurable: false, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 300, privacy: 'anonymized', offline: false,
+  },
+  { // quote requires video_url
+    id: 'topaz-video-colorize', name: 'Topaz Video Colorize', type: 'image-to-video',
+    durations: [], resolutions: [], aspectRatios: [],
+    audio: false, audioConfigurable: false, audioInput: false, videoInput: true,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 300, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'minimax-h3-hyper-text-to-video', name: 'MiniMax H3 Hyper', type: 'text-to-video',
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s'], resolutions: ['768P'], aspectRatios: ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16'],
+    audio: true, audioConfigurable: false, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 15, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'minimax-h3-hyper-image-to-video', name: 'MiniMax H3 Hyper', type: 'image-to-video',
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s'], resolutions: ['768P'], aspectRatios: [],
+    audio: true, audioConfigurable: false, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 15, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'minimax-h3-hyper-reference-to-video', name: 'MiniMax H3 Hyper R2V', type: 'image-to-video',
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s'], resolutions: ['768P'], aspectRatios: ['adaptive', '16:9', '4:3', '1:1', '3:4', '9:16', '21:9'],
+    audio: true, audioConfigurable: false, audioInput: true, videoInput: false,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 15, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'minimax-h3-chili-text-to-video', name: 'MiniMax H3 Chili', type: 'text-to-video',
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s'], resolutions: ['768P'], aspectRatios: ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16'],
+    audio: true, audioConfigurable: false, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 15, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'minimax-h3-chili-image-to-video', name: 'MiniMax H3 Chili', type: 'image-to-video',
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s'], resolutions: ['768P'], aspectRatios: [],
+    audio: true, audioConfigurable: false, audioInput: false, videoInput: false,
+    supportsElements: false, supportsReferenceImages: false, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 15, privacy: 'anonymized', offline: false,
+  },
+  {
+    id: 'minimax-h3-chili-reference-to-video', name: 'MiniMax H3 Chili R2V', type: 'image-to-video',
+    durations: ['4s', '5s', '6s', '7s', '8s', '9s', '10s', '11s', '12s', '13s', '14s', '15s'], resolutions: ['768P'], aspectRatios: ['adaptive', '16:9', '4:3', '1:1', '3:4', '9:16', '21:9'],
+    audio: true, audioConfigurable: false, audioInput: true, videoInput: false,
+    supportsElements: false, supportsReferenceImages: true, supportsSceneImages: false, supportsEndImage: false,
+    maxDurationSec: 15, privacy: 'anonymized', offline: false,
+  },
 ];
 
 // ---- Image Models ---------------------------------------------------------
@@ -1769,20 +2199,19 @@ export interface ImageModelSpec {
 }
 
 export const IMAGE_GENERATION_MODELS: ImageModelSpec[] = [
-  // Registry refreshed 2026-05-20 against live /models?type=image (28 models).
-  // `qwen-image` was sunset in favour of `qwen-image-2`; new entries below are
-  // marked in trailing comments.
+  // Registry refreshed 2026-12-09 against live /models?type=image.
+  // `qwen-image` is listed again. Ids that left the catalog are `offline: true`.
   { id: 'venice-sd35', name: 'Venice SD 3.5', type: 'generation', offline: false },
-  { id: 'hidream', name: 'HiDream', type: 'generation', offline: false },
+  { id: 'hidream', name: 'HiDream', type: 'generation', offline: true },
   { id: 'flux-2-pro', name: 'Flux 2 Pro', type: 'generation', offline: false },
   { id: 'flux-2-max', name: 'Flux 2 Max', type: 'generation', offline: false },
   { id: 'gpt-image-1-5', name: 'GPT Image 1.5', type: 'generation', offline: false },
   { id: 'gpt-image-2', name: 'GPT Image 2', type: 'generation', offline: false },
   // Grok Imagine image-gen split into two endpoints (2026-05+):
   { id: 'grok-imagine-image', name: 'Grok Imagine', type: 'generation', offline: false },
-  { id: 'grok-imagine-image-quality', name: 'Grok Imagine Quality', type: 'generation', offline: false },
+  { id: 'grok-imagine-image-quality', name: 'Grok Imagine Quality', type: 'generation', offline: true },
   { id: 'hunyuan-image-v3', name: 'Hunyuan Image V3', type: 'generation', offline: false },
-  { id: 'imagineart-1.5-pro', name: 'ImagineArt 1.5 Pro', type: 'generation', offline: false },
+  { id: 'imagineart-1.5-pro', name: 'ImagineArt 1.5 Pro', type: 'generation', offline: true },
   { id: 'nano-banana-2', name: 'Nano Banana 2', type: 'generation', offline: false },
   { id: 'nano-banana-pro', name: 'Nano Banana Pro', type: 'generation', offline: false },
   { id: 'recraft-v4', name: 'Recraft V4', type: 'generation', offline: false },
@@ -1798,11 +2227,45 @@ export const IMAGE_GENERATION_MODELS: ImageModelSpec[] = [
   { id: 'z-image-turbo', name: 'Z Image Turbo', type: 'generation', offline: false },
   { id: 'chroma', name: 'Chroma', type: 'generation', offline: false },
   // Ernie joins the Venice image catalog (2026-05+):
-  { id: 'ernie-image', name: 'Ernie Image', type: 'generation', offline: false },
-  { id: 'ernie-image-turbo', name: 'Ernie Image Turbo', type: 'generation', offline: false },
+  { id: 'ernie-image', name: 'Ernie Image', type: 'generation', offline: true },
+  { id: 'ernie-image-turbo', name: 'Ernie Image Turbo', type: 'generation', offline: true },
   // Wan 2.7 also offers text-to-image (separate from the video-gen pipeline):
   { id: 'wan-2-7-text-to-image', name: 'Wan 2.7 Text-to-Image', type: 'generation', offline: false },
   { id: 'wan-2-7-pro-text-to-image', name: 'Wan 2.7 Pro Text-to-Image', type: 'generation', offline: false },
+
+  // Live catalog sync 2026-12-09. Ids no longer on GET /models?type=image are offline above.
+  { id: 'seedream-v5-5', name: 'Seedream V5.5', type: 'generation', offline: false },
+  { id: 'grok-imagine-image-2-0', name: 'Grok Imagine 2.0', type: 'generation', offline: false },
+  { id: 'krea-3', name: 'Krea 3', type: 'generation', offline: false },
+  { id: 'krea-2-turbo', name: 'Krea 2 Turbo', type: 'generation', offline: false },
+  { id: 'flux-3-image', name: 'Flux 3', type: 'generation', offline: false },
+  { id: 'flux-3-1-image', name: 'Flux 3.1', type: 'generation', offline: false },
+  { id: 'flux-3-1-image-fast', name: 'Flux 3.1 Fast', type: 'generation', offline: false },
+  { id: 'gpt-image-2-5-flare', name: 'GPT Image 2.5 Flare', type: 'generation', offline: false },
+  { id: 'gpt-image-2-5-sunburst', name: 'GPT Image 2.5 Sunburst', type: 'generation', offline: false },
+  { id: 'gpt-image-2-6-sunburst', name: 'GPT Image 2.6 Sunburst', type: 'generation', offline: false },
+  { id: 'gpt-image-2-6-flare', name: 'GPT Image 2.6 Flare', type: 'generation', offline: false },
+  { id: 'ideogram-v4', name: 'Ideogram V4', type: 'generation', offline: false },
+  { id: 'ideogram-v4-5', name: 'Ideogram V4.5', type: 'generation', offline: false },
+  { id: 'ideogram-v4-6', name: 'Ideogram V4.6', type: 'generation', offline: false },
+  { id: 'krea-v2-large', name: 'Krea v2 Large', type: 'generation', offline: false },
+  { id: 'krea-v2-medium', name: 'Krea v2 Medium', type: 'generation', offline: false },
+  { id: 'luma-uni-1', name: 'Luma Uni-1', type: 'generation', offline: false },
+  { id: 'luma-uni-1-max', name: 'Luma Uni-1 Max', type: 'generation', offline: false },
+  { id: 'minimax-h3-image', name: 'MiniMax H3 Image', type: 'generation', offline: false },
+  { id: 'muse-image', name: 'Muse Image', type: 'generation', offline: false },
+  { id: 'nano-banana-2-1', name: 'Nano Banana 2.1', type: 'generation', offline: false },
+  { id: 'nano-banana-3', name: 'Nano Banana 3', type: 'generation', offline: false },
+  { id: 'nano-banana-2-lite', name: 'Nano Banana 2 Lite', type: 'generation', offline: false },
+  { id: 'seedream-v5-pro', name: 'Seedream V5 Pro', type: 'generation', offline: false },
+  { id: 'qwen-image', name: 'Qwen Image', type: 'generation', offline: false },
+  { id: 'qwen-image-3', name: 'Qwen Image 3', type: 'generation', offline: false },
+  { id: 'qwen-image-3-pro', name: 'Qwen Image 3 Pro', type: 'generation', offline: false },
+  { id: 'qwen-image-2-1-turbo', name: 'Qwen Image 2.1 Turbo', type: 'generation', offline: false },
+  { id: 'qwen-image-2-1-pro', name: 'Qwen Image 2.1 Pro', type: 'generation', offline: false },
+  { id: 'kling-v4-text-to-image', name: 'Kling Image 4.0', type: 'generation', offline: false },
+  { id: 'mai-image-2-7', name: 'MAI Image 2.7', type: 'generation', offline: false },
+  { id: 'mai-image-2-7-flash', name: 'MAI Image 2.7 Flash', type: 'generation', offline: false },
   { id: 'bria-bg-remover', name: 'Bria Background Remover', type: 'background-remove', offline: false },
 ];
 
@@ -1912,9 +2375,29 @@ export const MUSIC_MODELS: MusicModelSpec[] = [
   { id: 'mmaudio-v2-text-to-audio', name: 'MMAudio V2', type: 'sound-effects', offline: false },
   { id: 'elevenlabs-tts-v3', name: 'ElevenLabs TTS V3', type: 'tts', offline: false },
   { id: 'elevenlabs-tts-multilingual-v2', name: 'ElevenLabs TTS Multilingual V2', type: 'tts', offline: false },
+  // Live catalog sync 2026-12-09.
+  { id: 'elevenlabs-music-v2', name: 'ElevenLabs Music v2', type: 'music', offline: false },
+  { id: 'elevenlabs-music-v2-5', name: 'ElevenLabs Music v2.5', type: 'music', offline: false },
+  { id: 'sonilo-v1-1-music', name: 'Sonilo V1.1 Music', type: 'music', offline: false },
+  { id: 'sonilo-v1-1-sound-effects', name: 'Sonilo V1.1 Sound Effects', type: 'sound-effects', offline: false },
+  { id: 'elevenlabs-tts-v4', name: 'ElevenLabs TTS v4', type: 'tts', offline: false },
+  { id: 'elevenlabs-tts-v4-turbo', name: 'ElevenLabs TTS v4 Turbo', type: 'tts', offline: false },
+  { id: 'elevenlabs-voice-changer', name: 'ElevenLabs Voice Changer', type: 'tts', offline: false },
 ];
 
-export const TTS_MODELS = ['tts-kokoro', 'tts-qwen3-0-6b', 'tts-qwen3-1-7b'] as const;
+export const TTS_MODELS = [
+  'tts-kokoro',
+  'tts-qwen3-0-6b',
+  'tts-qwen3-1-7b',
+  'tts-xai-v1',
+  'tts-inworld-1-5-max',
+  'tts-chatterbox-hd',
+  'tts-orpheus',
+  'tts-elevenlabs-turbo-v2-5',
+  'tts-minimax-speech-02-hd',
+  'tts-gemini-3-1-flash',
+  'tts-gradium-v1',
+] as const;
 export type TTSModelId = typeof TTS_MODELS[number];
 
 // ---- Lookup helpers -------------------------------------------------------

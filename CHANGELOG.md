@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- Catalog sync against `GET /api/v1/models` on 2026-12-09. 59 video lanes (HappyWan and HappyWan Prime, Kling 4.0 and 4.0 Flash, Seedance 2.5 Flash, Seedance 2.0 Mini, Flux 3 Max, MiniMax H3 Hyper and Chili, Gemini Omni Flash reference-to-video, and the extra Topaz lanes), plus the unlisted face-capable twins for the new Seedance `-basic` ids. 32 image models, 7 music and speech models, and the live TTS list. `hidream`, `grok-imagine-image-quality`, `imagineart-1.5-pro`, `ernie-image`, and `ernie-image-turbo` are offline.
+- `4k` on Seedance 2.5 text-to-video, image-to-video, reference-to-video, their `-basic` twins, and enhanced reference-to-video. Quoted at $9.14 for an 8s 16:9 take. The US private lane still stops at 1080p, and Flash stays at 720p.
+- `1440p` and `2160p` on Flux 3 text-to-video, image-to-video, and first-last-frame. `2160p` quoted on text-to-video.
+
+Seedance 2.5 Flash has no draft mode. Seedance Edit is registered, and a quote still needs `reference_video_total_duration`, which the generator does not send yet.
+
 ### Fixed
 
 - **`generate-location-references --prompt` was ignored on south, east and

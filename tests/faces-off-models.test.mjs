@@ -8,7 +8,7 @@
 // This test covers the three layers of the fix:
 //   1. registry: the three `seedance-2-0-*-basic` specs carry `facesOff: true`
 //      and `isFacesOffModel` / `faceCapableTwinId` read it (with an id-shape
-//      fallback for the live-listed 2.5 spellings the registry does not list);
+//      fallback for a `-basic` id the registry does not list);
 //   2. preflight: `checkFacesOffCompatible` reads the `hasFace` provenance
 //      sidecars and refuses the combination, naming the twin;
 //   3. routing + render: `resolveVideoModel` never picks a faces-off id for a
@@ -54,9 +54,14 @@ test('isFacesOffModel reads the registry and falls back to the id shape for unli
   assert.equal(isFacesOffModel('seedance-2-0-reference-to-video'), false);
   assert.equal(isFacesOffModel('seedance-2-5-reference-to-video'), false);
   assert.equal(isFacesOffModel('kling-o3-standard-reference-to-video'), false);
-  // Live-listed but not in the registry: the id shape decides.
-  assert.equal(getVideoModel('seedance-2-0-mini-reference-to-video-basic'), undefined);
+  // Registered faces-off lane, with its unlisted face-capable twin.
+  assert.equal(getVideoModel('seedance-2-0-mini-reference-to-video-basic')?.facesOff, true);
   assert.equal(isFacesOffModel('seedance-2-0-mini-reference-to-video-basic'), true);
+  assert.equal(faceCapableTwinId('seedance-2-0-mini-reference-to-video-basic'), 'seedance-2-0-mini-reference-to-video');
+  assert.ok(getVideoModel('seedance-2-0-mini-reference-to-video'));
+  // Not in the catalog or the registry: the id shape decides.
+  assert.equal(getVideoModel('seedance-1-5-pro-text-to-video-basic'), undefined);
+  assert.equal(isFacesOffModel('seedance-1-5-pro-text-to-video-basic'), true);
   // Not a Seedance id: the suffix alone is not enough.
   assert.equal(isFacesOffModel('some-other-model-basic'), false);
 });
