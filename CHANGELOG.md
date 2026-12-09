@@ -4,6 +4,11 @@
 
 ### Added
 
+- **Seedance 2.5 Flash is not a draft lane.** The quote answers "This model
+  does not support draft" (checked 2026-11-18). `supportsSeedanceDraft`
+  excludes `-flash-` as well as the US private lanes, so a Flash take renders
+  at the resolution asked instead of a 480p draft the queue would reject.
+
 - **`upgrade-drafts --resolution 4k`: an approved Seedance 2.5 draft upgrades
   to 4k as well as 1080p.** The docs and the live catalog list 4k on every
   Seedance 2.5 lane ("Upgrade the draft to 1080p or 4k"; any other value

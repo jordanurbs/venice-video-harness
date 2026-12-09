@@ -2115,11 +2115,12 @@ export function parseDraftUpgradeResolution(value: string): SeedanceDraftUpgrade
 /**
  * Whether a model renders a 480p draft that upgrades to 1080p or 4k by its queue id.
  * Every `seedance-2-5-*` id does (t2v / i2v / r2v / enhanced / edit, `-basic` and
- * face-capable twins) except the US private lanes; Seedance 2.0 answers 400
- * "This model does not support draft" (checked live 2026-11-11).
+ * face-capable twins) except the US private lanes and Flash. Flash answers 400
+ * "This model does not support draft" (checked 2026-11-18). Seedance 2.0 answers
+ * the same (checked live 2026-11-11).
  */
 export function supportsSeedanceDraft(modelId: string): boolean {
-  return isSeedance25VideoModel(modelId) && !modelId.includes('-us-');
+  return isSeedance25VideoModel(modelId) && !modelId.includes('-us-') && !modelId.includes('-flash-');
 }
 
 /** Drafts are on unless the `VENICE_SEEDANCE_DRAFT` setting is `0` / `false` / `no` / `off`. */

@@ -34,7 +34,7 @@ function stubFetch(handler) {
 
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 
-test('draft mode covers every Seedance 2.5 lane except the US private ones, and no 2.0 lane', () => {
+test('draft mode covers every Seedance 2.5 lane except the US private ones and Flash, and no 2.0 lane', () => {
   for (const id of [
     'seedance-2-5-text-to-video-basic', 'seedance-2-5-image-to-video', 'seedance-2-5-reference-to-video',
     'seedance-2-5-enhanced-reference-to-video', 'seedance-2-5-edit-video-basic',
@@ -42,6 +42,7 @@ test('draft mode covers every Seedance 2.5 lane except the US private ones, and 
   for (const id of [
     'seedance-2-5-us-reference-to-video-private', 'seedance-2-0-reference-to-video', 'seedance-2-0-fast-text-to-video-basic',
     'wan-3-0-reference-to-video', 'kling-o3-pro-image-to-video',
+    'seedance-2-5-flash-text-to-video', 'seedance-2-5-flash-reference-to-video-basic', 'seedance-2-5-flash-edit-video',
   ]) assert.equal(supportsSeedanceDraft(id), false, id);
 });
 
