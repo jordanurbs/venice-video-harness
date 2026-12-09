@@ -50,11 +50,42 @@ test('tier variants inherit the request shape but not lane-probed flags', () => 
   }
 });
 
-test('lanes with an unknown request shape, or no registered face-capable twin, are left out', () => {
+test('catalog sync 2026-12-09 registers the new families and the unlisted Seedance twins', () => {
   for (const id of [
-    'gemini-omni-flash-1-1-video-to-video', 'happyhorse-1-0-video-to-video',
-    'kling-v3-pro-motion-control', 'kling-v3-standard-motion-control',
-    'gemini-omni-flash-reference-to-video', 'gemini-omni-flash-1-1-reference-to-video',
-    'seedance-2-0-mini-reference-to-video-basic', 'seedance-1-5-pro-text-to-video-basic',
-  ]) assert.equal(getVideoModel(id), undefined, id);
+    'happywan-reference-to-video', 'happywan-prime-text-to-video',
+    'kling-v4-reference-to-video', 'kling-v4-flash-text-to-video',
+    'flux-3-max-text-to-video', 'minimax-h3-hyper-reference-to-video',
+    'minimax-h3-chili-text-to-video', 'seedance-2-5-flash-reference-to-video',
+    'seedance-2-0-mini-reference-to-video', 'topaz-video-starlight',
+    'gemini-omni-flash-1-1-reference-to-video', 'gemini-omni-flash-reference-to-video',
+  ]) assert.ok(getVideoModel(id), id);
+
+  assert.equal(getVideoModel('flux-3-max-text-to-video').privacy, 'private');
+  assert.equal(getVideoModel('minimax-h3-max-recast').privacy, 'private');
+  const flashBasic = getVideoModel('seedance-2-5-flash-reference-to-video-basic');
+  const flashFace = getVideoModel('seedance-2-5-flash-reference-to-video');
+  assert.equal(flashBasic.facesOff, true);
+  assert.equal(isFacesOffModel(flashBasic.id), true);
+  assert.notEqual(flashFace.facesOff, true);
+  assert.equal(flashFace.supportsReferenceImages, true);
+  assert.equal(flashFace.supportsReferenceAudio, true);
+  assert.equal(flashFace.resolutions.includes('4k'), false, 'Flash tops out at 720p');
+  assert.equal(getVideoModel('seedance-2-5-text-to-video').resolutions.includes('4k'), true);
+  assert.equal(getVideoModel('seedance-2-5-enhanced-reference-to-video').resolutions.includes('4k'), true);
+  assert.equal(getVideoModel('seedance-2-5-us-text-to-video-private').resolutions.includes('4k'), false, 'US quote rejects 4k');
+  assert.notEqual(getVideoModel('kling-v4-reference-to-video').lipSyncViaReferenceAudio, true);
+  assert.equal(getVideoModel('happywan-image-to-video').supportsEndImage, true);
+  assert.equal(getVideoModel('kling-v4-reference-to-video').supportsEndImage, false, 'optional start frame, not a pure-reference lane');
+  assert.equal(getVideoModel('seedance-2-5-edit-video').videoInput, false, 'edit quotes reference_video_total_duration, not video_url');
+  assert.equal(getVideoModel('happywan-video-to-video').videoInput, true);
+  assert.ok(getVideoModel('happywan-text-to-video').durations.includes('2s'));
+  assert.ok(getVideoModel('happywan-text-to-video').durations.includes('45s'));
+  assert.ok(MODELS_USING_IMAGE_TAGS.has('minimax-h3-hyper-reference-to-video'));
+  assert.ok(MODELS_USING_IMAGE_TAGS.has('seedance-2-5-flash-reference-to-video'));
+  assert.equal(MODELS_USING_IMAGE_TAGS.has('kling-v4-reference-to-video'), false);
+});
+
+test('Seedance 1.5 Pro is not in the live catalog, so it stays unregistered', () => {
+  assert.equal(getVideoModel('seedance-1-5-pro-text-to-video-basic'), undefined);
+  assert.equal(isFacesOffModel('seedance-1-5-pro-text-to-video-basic'), true);
 });

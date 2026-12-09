@@ -275,19 +275,21 @@ for (const id of [
   'lustify-v8',
   'wan-2-7-text-to-image', 'wan-2-7-pro-text-to-image',
   'grok-imagine-image', 'grok-imagine-image-quality',
+  'flux-3-image', 'nano-banana-3', 'qwen-image', 'gpt-image-2-6-flare',
   // Existing entries that must remain (regression guards):
   'seedream-v5-lite', 'nano-banana-pro', 'gpt-image-2', 'bria-bg-remover',
 ]) {
   ok(`IMAGE_GENERATION_MODELS has ${id}`, imageIds.has(id));
 }
-// Sunset: the bare `qwen-image` (use qwen-image-2 instead).
-ok('IMAGE_GENERATION_MODELS does NOT list sunset qwen-image', !imageIds.has('qwen-image'));
+// `qwen-image` is back on the live catalog (2026-12-09).
+ok('IMAGE_GENERATION_MODELS lists qwen-image', imageIds.has('qwen-image'));
 
 // ---- Music / audio registry: current live entries present ----
 const musicIds = new Set(MUSIC_MODELS.map(m => m.id));
 for (const id of [
   'elevenlabs-music', 'minimax-music-v2', 'minimax-music-v25', 'minimax-music-v26',
   'lyria-3-pro', 'ace-step-15', 'stable-audio-25', 'seed-audio-1-0',
+  'elevenlabs-music-v2', 'elevenlabs-tts-v4', 'sonilo-v1-1-music',
 ]) {
   ok(`MUSIC_MODELS has ${id}`, musicIds.has(id));
 }
