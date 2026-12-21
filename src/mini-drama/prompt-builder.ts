@@ -35,6 +35,7 @@ import { buildMontageSlotPlan, buildReferenceSlotPlan, type ReferenceSlot } from
 import { objectVehicleKind } from './plan-check.js';
 import { shotIdOf } from './shot-paths.js';
 import { pickedPlate } from './staging.js';
+import { coverageAngleOf, coverageCameraFor, coverageTakeLine } from './coverage.js';
 
 export interface MiniDramaImagePrompt {
   prompt: string;
@@ -917,10 +918,20 @@ export function buildMultiShotPrompt(
  * grammar in `buildShotListMontagePrompt`, which can carry a continuous run
  * across places.
  */
+export interface MontagePromptOptions {
+  /**
+   * The coverage take to write (rule 68): 2 and 3 film the same shots from
+   * other camera positions; 1 or unset is the scripted take. Shot-list
+   * grammar only.
+   */
+  coverageTake?: number;
+}
+
 export function buildMontagePrompt(
   shots: ShotScript[],
   unit: GenerationUnit,
   series: SeriesState,
+  options: MontagePromptOptions = {},
 ): MiniDramaVideoPrompt {
   if (!series.aesthetic) {
     throw new Error('Series aesthetic must be set before generating videos.');
@@ -945,7 +956,7 @@ export function buildMontagePrompt(
     throw new Error(`Montage unit ${unit.unitId}: beat map (${beats.length}) does not match shots (${shots.length}).`);
   }
   if (resolveMontageGrammar(series.videoDefaults) === 'shots') {
-    return buildShotListMontagePrompt(shots, unit, series, modelId, simplePrompt, beats);
+    return buildShotListMontagePrompt(shots, unit, series, modelId, simplePrompt, beats, options.coverageTake);
   }
 
   const uniqueCharNames = Array.from(new Set(shots.flatMap(shot => shot.characters)));
@@ -1282,7 +1293,11 @@ function buildShotListMontagePrompt(
   modelId: string,
   simplePrompt: boolean,
   beats: NonNullable<GenerationUnit['montageBeats']>,
+  coverageTake?: number,
 ): MiniDramaVideoPrompt {
+  // A coverage take (rule 68) keeps everything but the camera: the same
+  // references, shots, windows and sound, each shot from another position.
+  const coverage = coverageTake && coverageTake > 1 && !simplePrompt ? coverageTake : undefined;
   const plan = buildMontageSlotPlan(series, shots, modelId, { views: resolveMontageReferenceViews(series.videoDefaults) });
   for (const note of plan.dropped) console.warn(`  ⚠ Reference budget (montage): dropped ${note}`);
 
@@ -1310,6 +1325,7 @@ function buildShotListMontagePrompt(
     + (uniquePlaces.length > 1 ? `, moving through ${places.join(', then ')}` : uniquePlaces.length ? `, in ${uniquePlaces[0]}` : '')
     + '. No music, no BGM, no soundtrack, no subtitles.',
   );
+  if (coverage) parts.push(coverageTakeLine(coverage, Math.max(unit.coverageTakes ?? coverage, coverage)));
   const wardrobeByChar = new Map<string, string>();
   for (const shot of shots) {
     for (const [charName, wardrobe] of Object.entries(shot.episodeWardrobe ?? {})) {
@@ -1368,7 +1384,9 @@ function buildShotListMontagePrompt(
     const place = placeName(shot);
     const placeSlot = plan.placeByShot.get(shot.shotNumber);
     const label = place ? `${place}${placeSlot ? ` (@Image${placeSlot})` : ''}` : 'the scene';
-    const camera = CAMERA_TERMS[shot.cameraMovement?.toLowerCase?.() ?? ''] ?? shot.cameraMovement;
+    const camera = coverage
+      ? coverageCameraFor(shot, coverage)
+      : CAMERA_TERMS[shot.cameraMovement?.toLowerCase?.() ?? ''] ?? shot.cameraMovement;
     const rest: string[] = [];
     const previous = shots[i - 1];
     if (i > 0 && shot.continuity?.from === 'continuous' && previous?.continuity?.endState && !simplePrompt) {
@@ -1439,7 +1457,7 @@ function buildShotListMontagePrompt(
     modelResolution: {
       modelId,
       upgraded: false,
-      reason: `montage unit — one Seedance generation, ${shots.length} shot(s)${uniquePlaces.length > 1 ? ` across ${uniquePlaces.length} places` : ''}, shot-list grammar, cut at the detected cuts`,
+      reason: `montage unit — one Seedance generation, ${shots.length} shot(s)${uniquePlaces.length > 1 ? ` across ${uniquePlaces.length} places` : ''}, shot-list grammar, cut at the detected cuts${coverage ? `; coverage take ${coverage} (${coverageAngleOf(coverage)})` : ''}`,
       autoUseElements: false,
       autoUseReferenceImages: true,
       useImageTags: true,

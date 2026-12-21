@@ -228,7 +228,8 @@ const RUN_MASTER = (() => {
   );
   return readFileSync(file);
 })();
-const montageSeries = (dir) => ({ ...series(dir), videoDefaults: { ...series(dir).videoDefaults, montageMode: true } });
+// One take per unit: coverage takes (rule 68) have their own test, coverage.test.mjs.
+const montageSeries = (dir) => ({ ...series(dir), videoDefaults: { ...series(dir).videoDefaults, montageMode: true, coverageTakes: 1, coverageHookTakes: 1 } });
 
 /** The run's colour nearest to a clip's middle frame. */
 function colourOf(path) {

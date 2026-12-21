@@ -15,6 +15,7 @@ import type { GenerationPlan, ShotScript } from 'venice-video-harness/core/serie
 import { isStale, type PendingJob } from '../venice/job-store.js';
 import { resolveUnitShots } from './generation-planner.js';
 import { shotIdOf, shotKey } from './shot-paths.js';
+import { coverageMasterFile } from './coverage.js';
 
 /**
  * Every output a render of this plan may queue, as absolute paths: the master
@@ -26,7 +27,10 @@ export function planQueueOutputs(sceneDir: string, plan: Pick<GenerationPlan, 'u
   const unitShots = resolveUnitShots(plan, shots);
   plan.units.forEach((unit, index) => {
     if (unit.unitType !== 'single') {
-      outputs.add(resolve(join(sceneDir, unit.outputFile)));
+      // A unit with coverage takes queues one master per take (rule 68).
+      for (let take = 1; take <= Math.max(1, unit.coverageTakes ?? 1); take++) {
+        outputs.add(resolve(join(sceneDir, coverageMasterFile(unit.outputFile, take))));
+      }
       return;
     }
     for (const shot of unitShots[index]) {

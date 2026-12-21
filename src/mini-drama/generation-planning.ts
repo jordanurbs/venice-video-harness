@@ -574,7 +574,10 @@ export interface UnitAudit {
    * shots whose clip on disk predates their pick, so the unit renders again.
    */
   onDisk?: { clips: number; of: number; master: boolean; stale?: string[] };
+  /** Every take the unit renders (rule 68: coverage takes are billed like the scripted one). */
   costUsd?: number;
+  /** Takes the unit renders, when it has coverage takes. */
+  takes?: number;
 }
 
 /** A quote for one unit on one model, in USD; undefined when there is none. */
@@ -652,6 +655,9 @@ export async function auditPlan(
         return undefined;
       });
     }
+    // Each coverage take is the same request with another prompt (rule 68).
+    const takes = Math.max(1, unit.coverageTakes ?? 1);
+    if (costUsd !== undefined) costUsd *= takes;
     audits.push({
       ...base,
       shots: members.map(shotIdOf),
@@ -665,6 +671,7 @@ export async function auditPlan(
       carriesOut: cut && cut.carries.length && cut.continuity !== 'new-scene' ? cut.carries.map(name => `${name} into shot ${cut.to}`) : [],
       ...(onDisk ? { onDisk } : {}),
       ...(costUsd !== undefined ? { costUsd } : {}),
+      ...(takes > 1 ? { takes } : {}),
     });
   }
   return audits;
@@ -855,11 +862,17 @@ export function describeGenerationPlan(
       unit.duration,
       ...(audit?.places.length ? [audit.places.join(' → ')] : []),
       ...(audit?.references !== undefined ? [`${audit.references}/${audit.budget} refs`] : []),
+      ...((unit.coverageTakes ?? 1) > 1 ? [`${unit.coverageTakes} takes`] : []),
       ...(audit?.costUsd !== undefined ? [`$${audit.costUsd.toFixed(2)}`] : []),
     ];
     lines.push(`  ${unit.unitId} (${unit.unitType}${audit ? `, ${audit.model}` : ''}): ${parts.join(', ')}`);
     const reason = unit.decisionReasons.find(r => r.startsWith('planner: ')) ?? unit.decisionReasons[0];
     if (reason) lines.push(`      why: ${reason.replace(/^planner: /, '')}`);
+    const coverage = unit.decisionReasons.find(r => r.startsWith('coverage: '));
+    if (coverage) {
+      const each = audit?.costUsd !== undefined && unit.coverageTakes ? ` ($${(audit.costUsd / unit.coverageTakes).toFixed(2)} a take)` : '';
+      lines.push(`      ${coverage}${each}`);
+    }
     for (const [shot, note] of Object.entries(unit.shotNotes ?? {})) lines.push(`      shot ${shot} note: ${note}`);
     for (const item of audit?.carriesOut ?? []) lines.push(`      ⚠ carries across a cut between generations: ${item}`);
     for (const finding of audit?.findings ?? []) lines.push(`      ${finding}`);

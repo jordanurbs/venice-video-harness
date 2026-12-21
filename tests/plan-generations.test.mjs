@@ -470,7 +470,8 @@ test('plans built from groups keep to the route: no montage units with montage o
 });
 
 test('the audit flags a carry across a cut between generations, quotes each unit, and reports what is on disk', async () => {
-  const { dir, series, script } = fixture();
+  // One take per unit: coverage takes have their own test (coverage.test.mjs).
+  const { dir, series, script } = fixture({ coverageTakes: 1, coverageHookTakes: 1 });
   try {
     const unmarked = { ...script, shots: script.shots.map(s => ({ ...s, continuity: undefined })) };
     const plan = buildGenerationPlan(unmarked, series);
@@ -502,7 +503,7 @@ test('the audit flags a carry across a cut between generations, quotes each unit
 });
 
 test('the audit reads the plate inventories the workshop reads, and a staged shot\'s clip from before its pick renders again', async () => {
-  const { dir, series, script } = fixture();
+  const { dir, series, script } = fixture({ coverageTakes: 1, coverageHookTakes: 1 });
   setWorkshopPlanProvider(() => ({
     fixedLocation: location => location.slug === 'market-street',
     plateInventory: location => (location.slug === 'market-street'

@@ -1417,6 +1417,46 @@ The setup command stores the key in a user-only configuration file, not the OS
 keychain. On macOS and Linux the file mode is `0600`. Use an environment variable
 or an external secrets manager where file-based storage is not appropriate.
 
+### Long generations get coverage takes
+
+One long generation keeps a scene consistent, but it comes back with few cuts
+and few angles. So a shot-list montage unit of 10 seconds or more renders two
+takes, and the episode's first montage unit, the hook, renders three at any
+length. Take 1 is the scripted prompt; take 2 films every shot closer and take 3
+wider or from the side, with the same shots, windows, references and sound. The
+takes run in step like cameras on one performance, and `generate-videos`
+intercuts them into the shot clips:
+
+- each shot opens on its scripted framing, then cuts to another take about every
+  two seconds (every 1.5 s in the hook), never to the same take twice in a row,
+  under the scripted take's sound;
+- a shot where someone speaks on camera stays whole on one take, with that take's
+  own sound, so the mouth matches the line;
+- every join between two takes is checked with the project's vision model (the
+  same people, nobody missing, the same screen direction, the action carrying
+  on), and a join that fails takes another take or loses its cut.
+
+Each take is also cut into `media-library/scene-NN/take-K/` for hand editing, the
+edit is saved as `scene-001/<unit>.coverage.json`, and `export-timeline` lays
+every piece out on the timeline from its take's master. `plan-generations` quotes
+every take.
+
+```bash
+venice-video generate-videos -p ~/VeniceVideos/my-film -e 1 --no-coverage    # one take per unit, this run
+venice-video generate-videos -p ~/VeniceVideos/my-film -e 1 --add-coverage   # give units cut from one take their coverage
+```
+
+Tune it in `series.json` with `videoDefaults.coverageTakes` (2; 1 turns it off),
+`coverageHookTakes` (3), `coverageMinSec` (10) and `coverageCutSec` (2), and give
+a shot its own camera for takes 2 and 3 with `coverageAngles` in the script.
+
+Takes rendered outside the pipeline intercut the same way:
+
+```bash
+venice-video intercut --take open-t1.mp4 --take open-t1-closer.mp4 --take open-t1-wider.mp4 \
+  --speech 3 --hook -o edit/open-intercut      # the edit, one clip per shot, intercut.mp4, a Resolve timeline
+```
+
 ### Repository development
 
 ```bash
@@ -1696,6 +1736,7 @@ Lane layout (same across formats):
 - Lane −1 (dialogue) — one clip per shot from `audio/dialogue-shot-NNN.mp3`
 - Lane −2 (SFX) — one clip per `audio/sfx/*.mp3` matched to its shot
 - Lane −3 (music) — `audio/music.mp3` spanning the full sequence
+- Lane −4 (coverage sound) — under a shot intercut from coverage takes, which goes on the timeline as its pieces (each from its take's master, muted), the scripted take's sound for the whole shot
 
 The `export-fcpxml` command from  is kept as a thin alias of `export-timeline --format fcpxml` for back-compat.
 

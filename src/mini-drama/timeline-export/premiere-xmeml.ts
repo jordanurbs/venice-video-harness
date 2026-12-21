@@ -47,10 +47,12 @@ interface FileRecord {
  *   lane -1 (dialogue) -> A1
  *   lane -2 (SFX)      -> A2
  *   lane -3 (music)    -> A3
+ *   lane -4 (a cut coverage shot's sound) -> A4
  */
 function laneToTrackIndex(lane: TimelineAudioClip['lane']): number {
   if (lane === -1) return 1;
   if (lane === -2) return 2;
+  if (lane === -4) return 4;
   return 3;
 }
 
@@ -93,18 +95,18 @@ export async function exportPremiereXml(opts: TimelineExportOptions): Promise<st
       throw new Error(`exportPremiereXml: missing segment ${s.path}`);
     }
     (s as TimelineSegment & { _file?: FileRecord })._file =
-      await registerFile(s.path, true, s.durSec, s.label);
+      await registerFile(s.path, true, s.mediaDurSec ?? s.durSec, s.label);
   }
   for (const a of opts.audio) {
     if (!existsSync(a.path)) {
       throw new Error(`exportPremiereXml: missing audio file ${a.path}`);
     }
     (a as TimelineAudioClip & { _file?: FileRecord })._file =
-      await registerFile(a.path, false, a.audioDur, a.label);
+      await registerFile(a.path, false, a.mediaDurSec ?? a.audioDur, a.label);
   }
 
   // 2. Bucket audio clips by Premiere track index.
-  const audioByTrack: Record<number, TimelineAudioClip[]> = { 1: [], 2: [], 3: [] };
+  const audioByTrack: Record<number, TimelineAudioClip[]> = { 1: [], 2: [], 3: [], 4: [] };
   for (const a of opts.audio) {
     audioByTrack[laneToTrackIndex(a.lane)].push(a);
   }
@@ -196,14 +198,15 @@ export async function exportPremiereXml(opts: TimelineExportOptions): Promise<st
     const startFr = segStartFrames[i];
     const endFr = startFr + durFr;
     const includePath = !emittedFiles.has(rec.id);
+    const inFr = toFrames(s.sourceInSec ?? 0, fps);
     lines.push(`          <clipitem id="vclip-${i + 1}">`);
     lines.push(`            <name>${xmlEscape(s.label)}</name>`);
     lines.push(`            <duration>${rec.durFrames}</duration>`);
     lines.push(`            <rate><ntsc>FALSE</ntsc><timebase>${fps}</timebase></rate>`);
     lines.push(`            <start>${startFr}</start>`);
     lines.push(`            <end>${endFr}</end>`);
-    lines.push(`            <in>0</in>`);
-    lines.push(`            <out>${durFr}</out>`);
+    lines.push(`            <in>${inFr}</in>`);
+    lines.push(`            <out>${inFr + durFr}</out>`);
     for (const ln of fileElement(rec, includePath, rec.durFrames)) lines.push(ln);
     lines.push(`          </clipitem>`);
   }
@@ -211,9 +214,9 @@ export async function exportPremiereXml(opts: TimelineExportOptions): Promise<st
   lines.push(`        </track>`);
   lines.push(`      </video>`);
 
-  // --- Audio tracks (A1 dialogue, A2 SFX, A3 music) ---
+  // --- Audio tracks (A1 dialogue, A2 SFX, A3 music; A4 the sound of cut coverage shots, when there are any) ---
   lines.push(`      <audio>`);
-  for (const trackIdx of [1, 2, 3]) {
+  for (const trackIdx of audioByTrack[4].length ? [1, 2, 3, 4] : [1, 2, 3]) {
     lines.push(`        <track>`);
     let clipNum = 0;
     for (const a of audioByTrack[trackIdx]) {
@@ -221,6 +224,7 @@ export async function exportPremiereXml(opts: TimelineExportOptions): Promise<st
       const startFr = toFrames(a.startSec, fps);
       const endFr = startFr + toFrames(a.audioDur, fps);
       const includePath = !emittedFiles.has(rec.id);
+      const inFr = toFrames(a.sourceInSec ?? 0, fps);
       clipNum += 1;
       lines.push(`          <clipitem id="a${trackIdx}-clip-${clipNum}">`);
       lines.push(`            <name>${xmlEscape(a.label)}</name>`);
@@ -228,8 +232,8 @@ export async function exportPremiereXml(opts: TimelineExportOptions): Promise<st
       lines.push(`            <rate><ntsc>FALSE</ntsc><timebase>${fps}</timebase></rate>`);
       lines.push(`            <start>${startFr}</start>`);
       lines.push(`            <end>${endFr}</end>`);
-      lines.push(`            <in>0</in>`);
-      lines.push(`            <out>${toFrames(a.audioDur, fps)}</out>`);
+      lines.push(`            <in>${inFr}</in>`);
+      lines.push(`            <out>${inFr + toFrames(a.audioDur, fps)}</out>`);
       for (const ln of fileElement(rec, includePath, rec.durFrames)) lines.push(ln);
       lines.push(`          </clipitem>`);
     }

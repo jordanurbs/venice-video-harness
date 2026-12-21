@@ -55,7 +55,7 @@
 // ---------------------------------------------------------------------------
 
 import { mkdirSync, copyFileSync, existsSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import type {
   EpisodeScript,
@@ -68,11 +68,15 @@ import type {
   VideoModelDefaults,
 } from 'venice-video-harness/core/series/types.js';
 import {
+  resolveCoverageHookTakes,
+  resolveCoverageMinSec,
+  resolveCoverageTakes,
   resolveMontageGrammar,
   resolveMontageMaxDurationSec,
   resolveMontageMinDurationSec,
   resolveMontageModel,
 } from 'venice-video-harness/core/series/types.js';
+import { modelWantsSimplePrompt } from 'venice-video-harness/core/venice/models.js';
 import { mustRenderAsExactLipSync, parseShotDuration } from './generation-planner.js';
 import { shotIdOf, shotKey } from './shot-paths.js';
 
@@ -386,11 +390,39 @@ export function planMontageUnits(
     flushRun();
   }
 
+  assignCoverageTakes(units, videoDefaults);
   return {
     episode: script.episode,
     generatedAt: new Date().toISOString(),
     units,
   };
+}
+
+/**
+ * Coverage takes (rule 68): a shot-list montage unit of `coverageMinSec` or
+ * more renders `coverageTakes` takes, and the episode's first montage unit,
+ * the hook, `coverageHookTakes` at any length. The extra takes keep the shots
+ * and move the camera; the edit intercuts them (`coverage.ts`). Not on the
+ * SEQUENCE grammar, nor on simple-prompt models, which stage their own framing.
+ */
+export function assignCoverageTakes(units: GenerationUnit[], videoDefaults: VideoModelDefaults | undefined): void {
+  if (resolveMontageGrammar(videoDefaults) !== 'shots') return;
+  const takes = resolveCoverageTakes(videoDefaults);
+  const hookTakes = resolveCoverageHookTakes(videoDefaults);
+  const minSec = resolveCoverageMinSec(videoDefaults);
+  let hook = true;
+  for (const unit of units) {
+    if (unit.unitType !== 'montage') continue;
+    const isHook = hook;
+    hook = false;
+    if (modelWantsSimplePrompt(unit.model)) continue;
+    const seconds = parseShotDuration(unit.duration);
+    const count = isHook ? Math.max(hookTakes, seconds >= minSec ? takes : 1) : seconds >= minSec ? takes : 1;
+    if (count <= 1) continue;
+    unit.coverageTakes = count;
+    if (isHook) unit.coverageHook = true;
+    unit.decisionReasons.push(`coverage: ${count} takes (${['as scripted', 'closer', 'wider'].slice(0, count).join(', ')}), intercut after the render${isHook ? '; the hook, cut faster' : ''} (rule 68)`);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -616,8 +648,14 @@ export function cutMontageIntoShots(options: {
   sceneDir: string;
   episodeDir: string;
   archiveExisting: (path: string) => void;
+  /**
+   * A coverage take (rule 68): write its clips, master copy and manifest into
+   * this folder only, and leave the canonical clips to the intercut.
+   */
+  takeDir?: string;
 }): MontageCutResult {
-  const { montagePath, unit, shots, shotsByNumber, sceneDir, episodeDir, archiveExisting } = options;
+  const { montagePath, unit, shots, shotsByNumber, episodeDir, archiveExisting } = options;
+  const sceneDir = options.takeDir ?? options.sceneDir;
   const beats = unit.montageBeats ?? [];
   if (beats.length === 0) {
     throw new Error(`Montage unit ${unit.unitId} has no beat map — cannot cut.`);
@@ -640,7 +678,7 @@ export function cutMontageIntoShots(options: {
   }
 
   const sceneNumber = unit.sceneNumber ?? 1;
-  const libraryDir = join(episodeDir, 'media-library', `scene-${String(sceneNumber).padStart(2, '0')}`);
+  const libraryDir = options.takeDir ?? join(episodeDir, 'media-library', `scene-${String(sceneNumber).padStart(2, '0')}`);
   mkdirSync(libraryDir, { recursive: true });
 
   const shotPaths: string[] = [];
@@ -688,7 +726,7 @@ export function cutMontageIntoShots(options: {
     shotPaths.push(canonicalPath);
 
     const libraryPath = join(libraryDir, `shot-${key}.mp4`);
-    copyFileSync(canonicalPath, libraryPath);
+    if (libraryPath !== canonicalPath) copyFileSync(canonicalPath, libraryPath);
     libraryPaths.push(libraryPath);
 
     segments.push({
@@ -702,14 +740,14 @@ export function cutMontageIntoShots(options: {
 
   // The uncut master rides along in the library so an editor can pull
   // alternate frames around the planned cut points.
-  const masterLibraryPath = join(libraryDir, unit.outputFile);
-  copyFileSync(montagePath, masterLibraryPath);
+  const masterLibraryPath = join(libraryDir, basename(montagePath));
+  if (masterLibraryPath !== montagePath) copyFileSync(montagePath, masterLibraryPath);
 
   const manifest = {
     unitId: unit.unitId,
     scene: sceneNumber,
     model: unit.model,
-    master: unit.outputFile,
+    master: basename(montagePath),
     renderedDurationSec: Number(renderedSec.toFixed(3)),
     plannedDurationSec: plannedSec,
     beatScale: Number(scale.toFixed(4)),

@@ -80,14 +80,14 @@ export async function exportDavinciFcpxml(opts: TimelineExportOptions): Promise<
       throw new Error(`exportDavinciFcpxml: missing segment ${s.path}`);
     }
     (s as TimelineSegment & { _asset?: AssetRecord })._asset =
-      await registerAsset(s.path, true, s.durSec, s.label);
+      await registerAsset(s.path, true, s.mediaDurSec ?? s.durSec, s.label);
   }
   for (const a of opts.audio) {
     if (!existsSync(a.path)) {
       throw new Error(`exportDavinciFcpxml: missing audio file ${a.path}`);
     }
     (a as TimelineAudioClip & { _asset?: AssetRecord })._asset =
-      await registerAsset(a.path, false, a.audioDur, a.label);
+      await registerAsset(a.path, false, a.mediaDurSec ?? a.audioDur, a.label);
   }
 
   const buckets: TimelineAudioClip[][] = opts.segments.map(() => []);
@@ -146,24 +146,27 @@ export async function exportDavinciFcpxml(opts: TimelineExportOptions): Promise<
     // Parent's frame-accurate spine offset in seconds — connected-audio child
     // offsets are expressed relative to THIS, not the (float) startSec.
     const parentOffsetSec = offsetFrames / fps;
-    const open = `            <asset-clip name="${xmlEscape(s.label)}" ref="${segAsset.id}" offset="${offsetFrames}/${fps}s" duration="${durFrames}/${fps}s" start="0s" tcFormat="NDF" audioRole="dialogue.dialogue"`;
+    // A child's offset is in its parent's source time, which starts at the parent's in point.
+    const startFrames = Math.round((s.sourceInSec ?? 0) * fps);
+    const open = `            <asset-clip name="${xmlEscape(s.label)}" ref="${segAsset.id}" offset="${offsetFrames}/${fps}s" duration="${durFrames}/${fps}s" start="${startFrames ? `${startFrames}/${fps}s` : '0s'}" tcFormat="NDF" audioRole="dialogue.dialogue"`;
+    const volume = `              <adjust-volume amount="${s.muted ? '-96dB' : '0dB'}"/>`;
     if (children.length === 0) {
       lines.push(open + `>`);
-      lines.push(`              <adjust-volume amount="0dB"/>`);
+      lines.push(volume);
       lines.push(`            </asset-clip>`);
       continue;
     }
     lines.push(open + `>`);
-    lines.push(`              <adjust-volume amount="0dB"/>`);
+    lines.push(volume);
     for (const ch of children) {
       const chAsset = (ch as TimelineAudioClip & { _asset: AssetRecord })._asset;
-      const localOffset = ch.startSec - parentOffsetSec;
+      const localOffset = startFrames / fps + ch.startSec - parentOffsetSec;
       //  difference (2): emit <audio-channel-source> hinting at the
       // actual channel count Resolve should mount the track as. Mono
       // dialogue (channels=1) imports as a mono Resolve track; stereo
       // music (channels=2) imports as stereo. FCP X ignores this attribute.
       const channelHint = chAsset.audioChannels === 1 ? ' srcCh="1"' : ' srcCh="1, 2"';
-      lines.push(`              <audio name="${xmlEscape(ch.label)}" ref="${chAsset.id}" offset="${toRationalTime(localOffset, fps)}" duration="${toRationalTime(ch.audioDur, fps)}" start="0s" lane="${ch.lane}" role="${ch.role}"${channelHint}/>`);
+      lines.push(`              <audio name="${xmlEscape(ch.label)}" ref="${chAsset.id}" offset="${toRationalTime(localOffset, fps)}" duration="${toRationalTime(ch.audioDur, fps)}" start="${ch.sourceInSec ? toRationalTime(ch.sourceInSec, fps) : '0s'}" lane="${ch.lane}" role="${ch.role}"${channelHint}/>`);
     }
     lines.push(`            </asset-clip>`);
   }
