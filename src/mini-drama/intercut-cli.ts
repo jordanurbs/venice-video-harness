@@ -12,7 +12,8 @@
 // Premiere.
 // ---------------------------------------------------------------------------
 
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import type { Command } from 'commander';
@@ -152,7 +153,12 @@ export function registerIntercutCommand(program: Command): void {
       if (qaModel) {
         console.log(`Checking ${coverageTakeJoins(edit)} join(s) between takes with ${qaModel}...`);
         const client = new VeniceClient(await getVeniceApiKey());
-        edit = await reviewCoverageEdit(edit, { client, model: qaModel, baseDir: out, framesDir: join(out, '.frames') });
+        const framesDir = mkdtempSync(join(tmpdir(), 'intercut-frames-'));
+        try {
+          edit = await reviewCoverageEdit(edit, { client, model: qaModel, baseDir: out, framesDir });
+        } finally {
+          rmSync(framesDir, { recursive: true, force: true });
+        }
         const repaired = edit.qa!.checks.filter(check => check.fix && !check.fix.startsWith('kept')).length;
         console.log(`  ${edit.qa!.checks.length} check(s), ${repaired} join(s) repaired${edit.qa!.note ? `; ${edit.qa!.note}` : ''}.`);
       } else {

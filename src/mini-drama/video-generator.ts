@@ -1,6 +1,7 @@
 import { writeFile, mkdir, appendFile } from 'node:fs/promises';
 import { join, dirname, basename, resolve as resolvePath } from 'node:path';
-import { copyFileSync, existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { measureLipSyncFidelity, type LipSyncFidelity } from './lip-sync-fidelity.js';
 import type { VeniceClient } from '../venice/client.js';
@@ -2624,14 +2625,20 @@ async function renderMontageCoverage(
   });
   if (coverage.qaModel && takes.length > 1) {
     console.log(`  Coverage review: ${coverageTakeJoins(edit)} join(s) between takes, checked with ${coverage.qaModel}...`);
-    edit = await reviewCoverageEdit(edit, {
-      client,
-      model: coverage.qaModel,
-      baseDir: sceneDir,
-      framesDir: join(episodeDir, '.coverage-frames', unit.unitId),
-      text: index => shots[index]?.description,
-      refs: index => castRefsFor(series, shots[index]?.characters ?? []),
-    });
+    // Full-size frames, four a join: kept out of the project and removed after the review.
+    const framesDir = mkdtempSync(join(tmpdir(), 'coverage-frames-'));
+    try {
+      edit = await reviewCoverageEdit(edit, {
+        client,
+        model: coverage.qaModel,
+        baseDir: sceneDir,
+        framesDir,
+        text: index => shots[index]?.description,
+        refs: index => castRefsFor(series, shots[index]?.characters ?? []),
+      });
+    } finally {
+      rmSync(framesDir, { recursive: true, force: true });
+    }
     const failed = edit.qa!.checks.filter(check => check.fix && !check.fix.startsWith('kept'));
     const unchecked = edit.qa!.checks.filter(check => check.errored).length;
     console.log(`  Coverage review: ${edit.qa!.checks.length} check(s), ${failed.length} join(s) repaired${unchecked ? `, ${unchecked} unchecked` : ''}.`);
