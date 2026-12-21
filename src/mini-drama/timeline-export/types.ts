@@ -21,11 +21,17 @@ export interface TimelineSegment {
   durSec: number;
   /** Timeline start in seconds. */
   startSec: number;
+  /** Where the clip starts in its file, in seconds (default 0): a coverage piece starts inside its take's master. */
+  sourceInSec?: number;
+  /** The whole file's length, when the clip uses only part of it (default `durSec`). */
+  mediaDurSec?: number;
+  /** Silence the clip's own sound: its shot's sound plays as a connected clip (a cut coverage shot). */
+  muted?: boolean;
 }
 
 /** One connected audio clip on a non-primary lane. */
 export interface TimelineAudioClip {
-  /** Path to the audio file (mp3/wav/m4a). */
+  /** Path to the audio file (mp3/wav/m4a), or a video whose sound is used. */
   path: string;
   /** Display label. */
   label: string;
@@ -33,8 +39,12 @@ export interface TimelineAudioClip {
   startSec: number;
   /** Duration in seconds. */
   audioDur: number;
-  /** Lane number — always negative (connected below primary in FCPXML). */
-  lane: -1 | -2 | -3;
+  /** Where the clip starts in its file, in seconds (default 0). */
+  sourceInSec?: number;
+  /** The whole file's length, when the clip uses only part of it (default `audioDur`). */
+  mediaDurSec?: number;
+  /** Lane number — always negative (connected below primary in FCPXML). -4 carries a cut coverage shot's own sound. */
+  lane: -1 | -2 | -3 | -4;
   /** FCP X role. Premiere/Resolve exporters map this to their track-name conventions. */
   role: 'dialogue.dialogue' | 'effects.effects' | 'music.music';
 }

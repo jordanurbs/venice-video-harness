@@ -234,6 +234,22 @@ export interface VideoModelDefaults {
    */
   autoEdit?: boolean;
   /**
+   * Coverage takes (rule 68): a long shot-list montage
+   * unit renders this many takes, counting the scripted one, and the edit
+   * intercuts them. Each extra take keeps the shots, their windows, the
+   * references and the sound, and moves the camera (closer, then wider or
+   * from the side), so a long generation gets more cuts and an angle change
+   * at each one. Default 2; 1 turns coverage off; at most 3.
+   * `generate-videos --no-coverage` turns it off for one run.
+   */
+  coverageTakes?: number;
+  /** Takes for the episode's first montage unit, the hook, at any length (default 3; 1 for none). */
+  coverageHookTakes?: number;
+  /** A montage unit this long or longer gets coverage takes (seconds, default 10). */
+  coverageMinSec?: number;
+  /** About how long an intercut piece holds before the next angle (seconds, default 2; the hook cuts at three quarters of it). */
+  coverageCutSec?: number;
+  /**
    * Auto-generate composed storyboard blocking plates per scene beat during
    * `workshop-episode` and `generate-videos`. Default `false` (2026-08-13):
    * the reference-first path anchors spatial consistency with coherent
@@ -1011,6 +1027,12 @@ export interface ShotScript {
    * the order of the original shotNumbers is preserved.
    */
   shotIdSuffix?: string;
+  /**
+   * The camera for this shot in coverage takes 2 and 3 (rule 68), in place of
+   * the harness's own ("low on her trainers as she lands, the bridge above").
+   * One line each, plain camera direction; the action stays the shot's.
+   */
+  coverageAngles?: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -1094,6 +1116,14 @@ export interface GenerationUnit {
    * forward.
    */
   shotNotes?: Record<string, string>;
+  /**
+   * Shot-list montage units only: takes this unit renders, counting the
+   * scripted one (rule 68). Takes 2 and 3 keep the shots and move the camera;
+   * the edit intercuts them. Unset or 1: one take, as before.
+   */
+  coverageTakes?: number;
+  /** The unit is the episode's hook (its first montage unit), which gets its own take count and cuts faster. */
+  coverageHook?: boolean;
 }
 
 /**
@@ -1115,6 +1145,8 @@ export interface GenerationPackagingInputs {
     /** The montage window ceiling and floor, in seconds. */
     maxSec?: number;
     minSec?: number;
+    /** Shot-list montages: coverage takes per long unit and for the hook, and the length that counts as long (rule 68). */
+    coverage?: { takes: number; hookTakes: number; minSec: number };
   };
   shots: Array<{
     /** Shot id: `shotNumber` + `shotIdSuffix` ("13b"). */
@@ -1339,6 +1371,41 @@ export function resolveAutoEdit(
   videoDefaults?: Pick<VideoModelDefaults, 'autoEdit'>,
 ): boolean {
   return videoDefaults?.autoEdit === true;
+}
+
+/** Coverage takes (rule 68): the defaults, and the most takes a unit renders. */
+export const DEFAULT_COVERAGE_TAKES = 2;
+export const DEFAULT_COVERAGE_HOOK_TAKES = 3;
+export const DEFAULT_COVERAGE_MIN_SEC = 10;
+export const DEFAULT_COVERAGE_CUT_SEC = 2;
+export const MAX_COVERAGE_TAKES = 3;
+
+function coverageTakeCount(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1
+    ? Math.min(value, MAX_COVERAGE_TAKES)
+    : fallback;
+}
+
+/** Takes per long montage unit, counting the scripted one (1: coverage off). */
+export function resolveCoverageTakes(videoDefaults?: Pick<VideoModelDefaults, 'coverageTakes'>): number {
+  return coverageTakeCount(videoDefaults?.coverageTakes, DEFAULT_COVERAGE_TAKES);
+}
+
+/** Takes for the hook, the episode's first montage unit, at any length. */
+export function resolveCoverageHookTakes(videoDefaults?: Pick<VideoModelDefaults, 'coverageHookTakes'>): number {
+  return coverageTakeCount(videoDefaults?.coverageHookTakes, DEFAULT_COVERAGE_HOOK_TAKES);
+}
+
+/** The length from which a montage unit gets coverage takes, in seconds. */
+export function resolveCoverageMinSec(videoDefaults?: Pick<VideoModelDefaults, 'coverageMinSec'>): number {
+  const value = videoDefaults?.coverageMinSec;
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : DEFAULT_COVERAGE_MIN_SEC;
+}
+
+/** About how long an intercut piece holds, in seconds (never under 1). */
+export function resolveCoverageCutSec(videoDefaults?: Pick<VideoModelDefaults, 'coverageCutSec'>): number {
+  const value = videoDefaults?.coverageCutSec;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 1 ? value : DEFAULT_COVERAGE_CUT_SEC;
 }
 
 /**

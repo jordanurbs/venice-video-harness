@@ -191,6 +191,9 @@ import { emitJson, failJson, jsonRequested } from '../agent/output.js';
 import { formatGuide, guideAsJson } from 'venice-video-harness/core/agent/guide.js';
 import { formatPipeline, pipelineAsJson } from 'venice-video-harness/core/agent/pipeline.js';
 import { renderCapabilitiesManifest } from 'venice-video-harness/core/venice/capabilities-manifest.js';
+import { coverageShotsIn, coverageTimelineEntries } from './coverage.js';
+import { registerIntercutCommand } from './intercut-cli.js';
+import type { TimelineAudioClip, TimelineSegment } from './timeline-export/types.js';
 
 // Read from package.json rather than a literal, which drifts on every release.
 const packageVersion: string = (() => {
@@ -4083,7 +4086,9 @@ program
   .option('--retake <shots>', 'Re-render the whole generation unit(s) holding these shots (comma/range list, e.g. "4", "2-6" or "13b"; a number covers its suffixed inserts, "13b" names that insert alone), and nothing else. Their current master and cuts are archived first (-vN). A montage unit renders again as one generation and is cut again, so its shots still match each other.')
   .option('--ignore-plan', 'Render by the rules planner for this run, without the generation plan from plan-generations (a proposal waiting for approval, or an approved plan that no longer applies, is left as it is). Bypasses the check; it does not approve or update the plan.', false)
   .option('--ignore-in-flight', 'Render even though renders queued for this episode under another packaging are still in flight (rule 43). They stay recorded but this run does not collect them, and the shots they hold are billed again.', false)
-  .action(async (opts: { project: string; episode: number; skipQa: boolean; seedanceKeyframe: boolean; montage: boolean; autoEdit?: boolean; concurrency: string; retake?: string; ignorePlan: boolean; ignoreInFlight: boolean }) => {
+  .option('--no-coverage', 'Render one take per montage unit for this run: no coverage takes and no intercut (rule 68). An approved plan made with coverage no longer applies.')
+  .option('--add-coverage', 'Give units already cut from one take their coverage takes: render the missing takes (a take on disk from the same prompt is kept, nothing billed) and intercut them (rule 68).', false)
+  .action(async (opts: { project: string; episode: number; skipQa: boolean; seedanceKeyframe: boolean; montage: boolean; autoEdit?: boolean; concurrency: string; retake?: string; ignorePlan: boolean; ignoreInFlight: boolean; coverage: boolean; addCoverage: boolean }) => {
     const concurrency = Number(opts.concurrency);
     if (!Number.isInteger(concurrency) || concurrency < 1) {
       console.error(`--concurrency must be a whole number of at least 1 (got ${opts.concurrency}).`);
@@ -4156,6 +4161,10 @@ program
     // --auto-edit / --no-auto-edit override videoDefaults.autoEdit per run.
     if (opts.autoEdit !== undefined) {
       series.videoDefaults = { ...series.videoDefaults, autoEdit: opts.autoEdit };
+    }
+    if (opts.coverage === false) {
+      series.videoDefaults = { ...series.videoDefaults, coverageTakes: 1, coverageHookTakes: 1 };
+      console.log('Coverage takes DISABLED for this run: one take per montage unit, no intercut (rule 68).\n');
     }
 
     // The generation plan from plan-generations (rule 66): an approved
@@ -4288,6 +4297,11 @@ program
       const beatCount = montageUnits.reduce((sum, u) => sum + u.shotNumbers.length, 0);
       console.log(`Montage units: ${montageUnits.length} (${models}) — ${beatCount} beats in single-pass generations, cut per-beat after render`);
       console.log(`Auto-edit: ${resolveAutoEdit(series.videoDefaults) ? 'ON — assembling automatically after the cut' : 'OFF — cuts land in media-library/scene-NN/ for hand editing'}`);
+      const covered = montageUnits.filter(unit => (unit.coverageTakes ?? 1) > 1);
+      if (covered.length > 0) {
+        const takes = covered.reduce((sum, unit) => sum + (unit.coverageTakes ?? 1), 0);
+        console.log(`Coverage takes (rule 68): ${covered.length} unit(s) render ${takes} takes between them (${covered.map(unit => `${unit.unitId} ×${unit.coverageTakes}${unit.coverageHook ? ', the hook' : ''}`).join('; ')}); each is intercut into its shot clips, every join between takes checked with ${intelligenceFor(series).visionModel}. --no-coverage renders one take each.`);
+      }
     }
     const multiUnits = generationPlan.units.filter(
       unit => unit.unitType === 'multishot' || unit.unitType === 'kling-multishot',
@@ -4344,7 +4358,11 @@ program
 
     const { videoPaths, plan, unrenderedStaged } = await generateEpisodeVideos(
       client, series, script.shots, sceneDir, generationPlan, effectiveAudioMix,
-      { concurrency, onlyUnits: retakeUnits ? new Set(retakeUnits) : undefined },
+      {
+        concurrency,
+        onlyUnits: retakeUnits ? new Set(retakeUnits) : undefined,
+        coverage: { qaModel: intelligenceFor(series).visionModel, add: opts.addCoverage },
+      },
     );
     // The record of what rendered says how it was planned and who approved it.
     // The proposal itself (generation-plan.proposed.json) is never written here.
@@ -5163,7 +5181,7 @@ async function runTimelineExport(opts: {
   }
 
   let cursor = 0;
-  const segments: Array<{ path: string; label: string; durSec: number; startSec: number }> = [];
+  let segments: TimelineSegment[] = [];
   for (const path of videoFiles) {
     const dur = probeDur(path);
     const filename = basename(path, '.mp4');
@@ -5181,10 +5199,7 @@ async function runTimelineExport(opts: {
     placementMap[key] = { startSec: seg.startSec, endSec: seg.startSec + seg.durSec };
   }
 
-  const audio: Array<{
-    path: string; label: string; startSec: number; audioDur: number;
-    lane: -1 | -2 | -3; role: 'dialogue.dialogue' | 'effects.effects' | 'music.music';
-  }> = [];
+  const audio: TimelineAudioClip[] = [];
 
   if (existsSync(audioDir)) {
     for (const shot of script.shots) {
@@ -5243,6 +5258,26 @@ async function runTimelineExport(opts: {
     }
   }
 
+  // Coverage takes (rule 68): an intercut shot goes on the timeline as its
+  // pieces, each from its take's master, so the cuts can be moved in the NLE;
+  // a cut shot's own sound runs under them on lane -4.
+  const coverageShots = coverageShotsIn(sceneDir);
+  let coverageExpanded = 0;
+  if (coverageShots.size > 0) {
+    segments = segments.flatMap(seg => {
+      const entry = coverageShots.get(basename(seg.path));
+      if (!entry) return [seg];
+      const laid = coverageTimelineEntries(entry.edit, entry.shot, sceneDir, seg.startSec, seg.label);
+      if (laid.segments.some(piece => !existsSync(piece.path))) {
+        console.warn(`  ⚠ ${seg.label}: a take's master for its coverage edit is not on disk; the intercut clip goes on the timeline whole.`);
+        return [seg];
+      }
+      coverageExpanded += 1;
+      audio.push(...laid.audio);
+      return laid.segments;
+    });
+  }
+
   const epNum = String(opts.episode).padStart(3, '0');
   const ext = EXPORT_FORMAT_EXTENSIONS[opts.format];
   const outPath = join(episodeDir, `episode-${epNum}${ext}`);
@@ -5268,6 +5303,10 @@ async function runTimelineExport(opts: {
   console.log(`    dialogue (lane -1): ${audio.filter(a => a.lane === -1).length}`);
   console.log(`    SFX (lane -2):      ${audio.filter(a => a.lane === -2).length}`);
   console.log(`    music (lane -3):    ${audio.filter(a => a.lane === -3).length}`);
+  if (coverageExpanded > 0) {
+    console.log(`    coverage sound (lane -4): ${audio.filter(a => a.lane === -4).length}`);
+    console.log(`  Coverage: ${coverageExpanded} intercut shot(s) laid out as their pieces from the takes' masters (rule 68)`);
+  }
   console.log(`\n${EXPORT_IMPORT_HINTS[opts.format]}`);
 }
 
@@ -6121,6 +6160,8 @@ program
       process.once('SIGTERM', stop);
     });
   });
+
+registerIntercutCommand(program);
 
 applyContextDefaults(program);
 

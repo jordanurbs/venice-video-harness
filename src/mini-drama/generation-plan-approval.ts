@@ -35,12 +35,16 @@ import type {
   SeriesState,
 } from 'venice-video-harness/core/series/types.js';
 import {
+  resolveCoverageHookTakes,
+  resolveCoverageMinSec,
+  resolveCoverageTakes,
   resolveMontageGrammar,
   resolveMontageMaxDurationSec,
   resolveMontageMinDurationSec,
   resolveMontageMode,
   resolveMontageModel,
 } from 'venice-video-harness/core/series/types.js';
+import { modelWantsSimplePrompt } from 'venice-video-harness/core/venice/models.js';
 import { buildGenerationPlan, buildGenerationPlanFromGroups, mustRenderAsExactLipSync, parseShotDuration } from './generation-planner.js';
 import { shotIdOf } from './shot-paths.js';
 
@@ -73,6 +77,15 @@ export function packagingInputs(
   const montage = resolveMontageMode(videoDefaults);
   const grammar = montage ? resolveMontageGrammar(videoDefaults) : undefined;
   const shotList = grammar === 'shots';
+  // Coverage takes multiply a unit's generations and its spend (rule 68), so
+  // an approval covers them; models that stage their own framing take none.
+  // Off, they leave no trace: a plan approved before coverage existed applies
+  // again under --no-coverage, as the one take a unit it was approved for.
+  const takes = resolveCoverageTakes(videoDefaults);
+  const hookTakes = resolveCoverageHookTakes(videoDefaults);
+  const coverage = shotList && !modelWantsSimplePrompt(resolveMontageModel(videoDefaults)) && (takes > 1 || hookTakes > 1)
+    ? { takes, hookTakes, minSec: resolveCoverageMinSec(videoDefaults) }
+    : undefined;
   return {
     settings: montage
       ? {
@@ -81,6 +94,7 @@ export function packagingInputs(
         montageModel: resolveMontageModel(videoDefaults),
         maxSec: resolveMontageMaxDurationSec(videoDefaults),
         minSec: resolveMontageMinDurationSec(videoDefaults),
+        ...(coverage ? { coverage } : {}),
       }
       : { montage },
     shots: script.shots.map(shot => {
@@ -129,6 +143,12 @@ export function describePackagingChanges(
   if (both('montageModel') && was.montageModel !== now.montageModel) changes.push(`montage model: ${was.montageModel} → ${now.montageModel} (videoDefaults.montageModel)`);
   if (both('maxSec') && was.maxSec !== now.maxSec) changes.push(`montage ceiling: ${was.maxSec} s → ${now.maxSec} s (videoDefaults.montageMaxDurationSec, or the montage model's own ceiling)`);
   if (both('minSec') && was.minSec !== now.minSec) changes.push(`montage floor: ${was.minSec} s → ${now.minSec} s (the montage model's shortest duration)`);
+  if (now.montage && was.montage && JSON.stringify(was.coverage ?? null) !== JSON.stringify(now.coverage ?? null)) {
+    const describe = (coverage?: { takes: number; hookTakes: number; minSec: number }): string => (coverage
+      ? `${coverage.takes} takes for units of ${coverage.minSec} s or more, ${coverage.hookTakes} for the hook`
+      : 'one take a unit');
+    changes.push(`coverage takes: ${describe(was.coverage)} → ${describe(now.coverage)} (videoDefaults.coverageTakes, coverageHookTakes and coverageMinSec; --no-coverage renders one take a unit for one run; rule 68)`);
+  }
 
   const idsBefore = before.shots.map(shot => shot.id);
   const idsAfter = after.shots.map(shot => shot.id);

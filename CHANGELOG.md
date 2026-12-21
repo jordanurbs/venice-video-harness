@@ -4,6 +4,30 @@
 
 ### Added
 
+- **Coverage takes: long generations from more than one angle, intercut
+  automatically (rule 68).** One long generation keeps a scene consistent but
+  comes back with few cuts and few angles. A shot-list montage unit of 10 s or
+  more now renders two takes and the episode's hook three: take 1 as scripted,
+  take 2 closer, take 3 wider or from the side, each with the same shots,
+  windows, references and sound. `generate-videos` queues them together, cuts
+  each into `media-library/scene-NN/take-K/`, and intercuts them into the shot
+  clips: a piece about every 2 s (1.5 s in the hook), each shot opening on its
+  scripted framing, a shot where someone speaks on camera kept whole on one
+  take. Every join between takes is checked with the project's vision model
+  (same people, nobody missing, same screen direction, the action carrying
+  on), and a failed join takes another take or loses its cut. The edit is
+  saved as `<unit>.coverage.json` with a cut list for `qa-videos --cut-list`;
+  `export-timeline` lays each piece out from its take's master (source in
+  points in all three formats, a cut shot's sound on lane −4).
+  `plan-generations` quotes every take, and an approval covers the coverage
+  settings: a plan approved before this change is approved again, or rendered
+  with `--no-coverage` as the one take a unit it was approved for. New
+  flags: `generate-videos --no-coverage`, `--add-coverage`. New settings:
+  `videoDefaults.coverageTakes`, `coverageHookTakes`, `coverageMinSec`,
+  `coverageCutSec`; per shot, `coverageAngles`. New command: `venice-video
+  intercut` for takes rendered outside the pipeline.
+  `src/mini-drama/coverage.ts`, `src/mini-drama/intercut-cli.ts`. Test:
+  `tests/coverage.test.mjs`.
 - Catalog sync against `GET /api/v1/models` on 2026-12-09. 59 video lanes (HappyWan and HappyWan Prime, Kling 4.0 and 4.0 Flash, Seedance 2.5 Flash, Seedance 2.0 Mini, Flux 3 Max, MiniMax H3 Hyper and Chili, Gemini Omni Flash reference-to-video, and the extra Topaz lanes), plus the unlisted face-capable twins for the new Seedance `-basic` ids. 32 image models, 7 music and speech models, and the live TTS list. `hidream`, `grok-imagine-image-quality`, `imagineart-1.5-pro`, `ernie-image`, and `ernie-image-turbo` are offline.
 - `4k` on Seedance 2.5 text-to-video, image-to-video, reference-to-video, their `-basic` twins, and enhanced reference-to-video. Quoted at $9.14 for an 8s 16:9 take. The US private lane still stops at 1080p, and Flash stays at 720p.
 - `1440p` and `2160p` on Flux 3 text-to-video, image-to-video, and first-last-frame. `2160p` quoted on text-to-video.

@@ -1,6 +1,7 @@
 import { writeFile, mkdir, appendFile } from 'node:fs/promises';
 import { join, dirname, basename, resolve as resolvePath } from 'node:path';
-import { existsSync, readFileSync, renameSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { measureLipSyncFidelity, type LipSyncFidelity } from './lip-sync-fidelity.js';
 import type { VeniceClient } from '../venice/client.js';
@@ -27,6 +28,7 @@ import {
   isSeedanceVideoModel,
   DEFAULT_CHARACTER_CONSISTENCY_MODEL,
   getMaxReferenceImages,
+  resolveCoverageCutSec,
 } from 'venice-video-harness/core/series/types.js';
 import { padAudioForModel, probeAudioDurationSec } from '../venice/audio-preflight.js';
 import { generateSpeech } from '../venice/audio.js';
@@ -41,13 +43,31 @@ import {
 } from './prompt-builder.js';
 import { cutMontageIntoShots } from './montage.js';
 import {
+  COVERAGE_TAKE_ANGLES,
+  coverageAngleOf,
+  coverageClipMetadata,
+  coverageCutCount,
+  coverageCutList,
+  coverageCutListFile,
+  coverageEditFile,
+  coverageMasterFile,
+  coverageTakeDir,
+  coverageTakeFromCut,
+  coverageTakeJoins,
+  planCoverageEdit,
+  renderCoverageClips,
+  reviewCoverageEdit,
+  type CoverageTake,
+} from './coverage.js';
+import { speaksOnCamera } from './video-qa.js';
+import {
   generateVoiceReference,
   resolveVoiceReferenceAbsPath,
   VOICE_REF_MIN_SEC,
   VOICE_REF_MAX_SEC,
 } from './voice-reference.js';
 import { mustRenderAsExactLipSync, parseShotDuration, resolveUnitShots } from './generation-planner.js';
-import { dialogueFileForShot, shotKey } from './shot-paths.js';
+import { dialogueFileForShot, shotIdOf, shotKey } from './shot-paths.js';
 import { getVideoModel, i2vRejectsFaceStartFrame, modelSupportsDuration, resolveBitrateMode, validateCameraTrajectory, type BitrateMode } from 'venice-video-harness/core/venice/models.js';
 import type { CameraKeyframe } from 'venice-video-harness/core/venice/types.js';
 import { assertFacesOffCompatible, FacesOffModelError } from '../venice/seedance-preflight.js';
@@ -1601,10 +1621,14 @@ export function unitClipPaths(sceneDir: string, unit: Pick<GenerationUnit, 'unit
  */
 export function archiveUnitOutputs(
   sceneDir: string,
-  unit: Pick<GenerationUnit, 'unitType' | 'outputFile'>,
+  unit: Pick<GenerationUnit, 'unitType' | 'outputFile' | 'coverageTakes'>,
   shots: ShotScript[],
 ): string[] {
-  const master = unit.unitType === 'single' ? [] : [join(sceneDir, unit.outputFile)];
+  // A unit with coverage takes (rule 68) archives every take's master with its own.
+  const takes = Math.max(1, unit.coverageTakes ?? 1);
+  const master = unit.unitType === 'single'
+    ? []
+    : Array.from({ length: takes }, (_, i) => join(sceneDir, coverageMasterFile(unit.outputFile, i + 1)));
   const archived: string[] = [];
   for (const path of new Set([...master, ...unitClipPaths(sceneDir, unit, shots)])) {
     if (!existsSync(path)) continue;
@@ -2381,12 +2405,15 @@ async function renderMontageUnit(
   shots: ShotScript[],
   unit: GenerationUnit,
   sceneDir: string,
+  coverage: CoverageRun = {},
 ): Promise<string[]> {
   const shotOutputPaths = unitClipPaths(sceneDir, unit, shots);
   const episodeDir = dirname(sceneDir);
   const unitOutputPath = join(sceneDir, unit.outputFile);
+  const coverageTakes = unit.coverageTakes ?? 1;
+  const addingCoverage = coverage.add === true && coverageTakes > 1 && !existsSync(join(sceneDir, coverageEditFile(unit.outputFile)));
 
-  if (shotOutputPaths.every(path => existsSync(path))) {
+  if (shotOutputPaths.every(path => existsSync(path)) && !addingCoverage) {
     if (existsSync(unitOutputPath)) {
       console.log(`  ${unit.unitId}: montage master and shot cuts exist, skipping`);
     } else {
@@ -2399,6 +2426,10 @@ async function renderMontageUnit(
       console.log(`    To render shots ${ids.join(', ')} again as one generation: generate-videos -p ${series.outputDir} -e ${episode ? Number(episode) : '<episode>'} --retake ${tokens.join(',')}`);
     }
     return adoptCutClips(unit, shots, shotOutputPaths, unitOutputPath);
+  }
+
+  if (coverageTakes > 1) {
+    return renderMontageCoverage(client, series, shots, unit, sceneDir, coverage);
   }
 
   const prompt = buildMontagePrompt(shots, unit, series);
@@ -2482,6 +2513,184 @@ async function renderMontageUnit(
   });
 
   return shotPaths;
+}
+
+/** How a run treats coverage takes (rule 68). */
+export interface CoverageRun {
+  /** Check the intercut's joins with this vision model (the project's vision companion); unset: not checked. */
+  qaModel?: string;
+  /** Add coverage to a unit already cut from one take: render the missing takes and intercut (`--add-coverage`). */
+  add?: boolean;
+}
+
+/** A take on disk rendered from this prompt (its recipe says so): kept, so an interrupted unit never bills a finished take twice. */
+async function takeOnDisk(path: string, prompt: string): Promise<boolean> {
+  if (!existsSync(path)) return false;
+  const renders = ((await readShotRecipe(path))?.passes ?? []).filter(pass => pass.kind === 'video-generate');
+  return renders.length > 0 && renders[renders.length - 1].prompt === prompt;
+}
+
+/**
+ * A montage unit with coverage takes (rule 68): every take queued at once from
+ * the same references and sound, each cut into its own folder of the media
+ * library, then intercut (`coverage.ts`) into the canonical shot clips. Take 1
+ * must render; a coverage take that fails leaves the edit to the takes that
+ * did. The vision review runs when the run names a model.
+ */
+async function renderMontageCoverage(
+  client: VeniceClient,
+  series: SeriesState,
+  shots: ShotScript[],
+  unit: GenerationUnit,
+  sceneDir: string,
+  coverage: CoverageRun,
+): Promise<string[]> {
+  const episodeDir = dirname(sceneDir);
+  const count = unit.coverageTakes ?? 1;
+  const sceneNumber = unit.sceneNumber ?? 1;
+  const prompts = Array.from({ length: count }, (_, i) => buildMontagePrompt(shots, unit, series, { coverageTake: i + 1 }));
+  unit.model = prompts[0].model;
+  if (prompts[0].modelResolution) console.log(`  Model: ${prompts[0].model} (${prompts[0].modelResolution.reason})`);
+  console.log(`  Coverage: ${count} takes (${COVERAGE_TAKE_ANGLES.slice(0, count).join(', ')}), queued together, intercut after the render (rule 68)${unit.coverageHook ? '; the hook' : ''}`);
+
+  // Every take sends the same references and voices, in the same order.
+  const slots = prompts[0].referenceSlots ?? [];
+  const slotPaths = slots.map(slot => slot.path).filter(path => existsSync(path));
+  if (slotPaths.length !== slots.length) {
+    console.warn('  ⚠ Montage reference slot images missing on disk — @ImageN bindings may misalign; regenerate refs.');
+  }
+  const referenceImagePaths = slotPaths.length > 0 ? slotPaths : undefined;
+  const voiceReferencePaths = resolveVoiceReferencePaths(series, prompts[0]);
+
+  const settled = await Promise.allSettled(prompts.map(async (prompt, i) => {
+    const take = i + 1;
+    const outputPath = join(sceneDir, coverageMasterFile(unit.outputFile, take));
+    if (await takeOnDisk(outputPath, prompt.prompt)) {
+      console.log(`  Take ${take}: ${basename(outputPath)} is on disk from this prompt; kept, nothing billed.`);
+      return outputPath;
+    }
+    return renderVideoFile(client, {
+      prompt,
+      anchorImagePath: undefined,
+      outputPath,
+      referenceImagePaths,
+      voiceReferencePaths: voiceReferencePaths.length > 0 ? voiceReferencePaths : undefined,
+      aspectRatio: series.storyboardAspectRatio ?? '16:9',
+      seedanceCompatibility: series.videoDefaults.seedanceCompatibility,
+      characters: Array.from(new Set(shots.flatMap(shot => shot.characters))),
+      project: series.outputDir,
+      resolution: series.videoDefaults.resolution,
+    });
+  }));
+  const first = settled[0];
+  if (first.status === 'rejected') throw first.reason;
+  const masters: Array<{ take: number; path: string }> = [];
+  settled.forEach((result, i) => {
+    if (result.status === 'fulfilled') masters.push({ take: i + 1, path: result.value });
+    else console.warn(`  ⚠ Coverage take ${i + 1} did not render (${(result.reason as Error)?.message?.split('\n')[0] ?? result.reason}); the edit uses the takes that did.`);
+  });
+
+  // Each take into its own folder: media-library/scene-NN/take-K/.
+  const takes: CoverageTake[] = [];
+  let scriptedSegments: GenerationUnitSegment[] = [];
+  for (const { take, path } of masters) {
+    const { segments } = cutMontageIntoShots({
+      montagePath: path, unit, shots, sceneDir, episodeDir, archiveExisting,
+      takeDir: coverageTakeDir(episodeDir, sceneNumber, take),
+    });
+    if (take === 1) scriptedSegments = segments;
+    takes.push(coverageTakeFromCut(take, basename(path), path, segments));
+    await saveJson(path.replace(/\.mp4$/, '.video.json'), {
+      unitId: unit.unitId,
+      shotNumbers: unit.shotNumbers,
+      video: prompts[take - 1],
+      metadata: {
+        unitType: unit.unitType,
+        sceneNumber: unit.sceneNumber,
+        montageBeats: unit.montageBeats,
+        segments,
+        decisionReasons: unit.decisionReasons,
+        coverage: { take, of: count, angle: coverageAngleOf(take), edit: coverageEditFile(unit.outputFile) },
+      },
+    });
+  }
+
+  let edit = planCoverageEdit({
+    unitId: unit.unitId,
+    sceneNumber,
+    hook: unit.coverageHook,
+    shots: shots.map(shot => ({ id: shotIdOf(shot), file: `shot-${shotKey(shotIdOf(shot))}.mp4`, speech: speaksOnCamera(shot) })),
+    takes,
+    cutSec: resolveCoverageCutSec(series.videoDefaults),
+  });
+  if (coverage.qaModel && takes.length > 1) {
+    console.log(`  Coverage review: ${coverageTakeJoins(edit)} join(s) between takes, checked with ${coverage.qaModel}...`);
+    // Full-size frames, four a join: kept out of the project and removed after the review.
+    const framesDir = mkdtempSync(join(tmpdir(), 'coverage-frames-'));
+    try {
+      edit = await reviewCoverageEdit(edit, {
+        client,
+        model: coverage.qaModel,
+        baseDir: sceneDir,
+        framesDir,
+        text: index => shots[index]?.description,
+        refs: index => castRefsFor(series, shots[index]?.characters ?? []),
+      });
+    } finally {
+      rmSync(framesDir, { recursive: true, force: true });
+    }
+    const failed = edit.qa!.checks.filter(check => check.fix && !check.fix.startsWith('kept'));
+    const unchecked = edit.qa!.checks.filter(check => check.errored).length;
+    console.log(`  Coverage review: ${edit.qa!.checks.length} check(s), ${failed.length} join(s) repaired${unchecked ? `, ${unchecked} unchecked` : ''}.`);
+  } else {
+    edit.qa = { ran: false, checks: [], note: takes.length > 1 ? 'no vision model for this run: the joins are unchecked' : 'one take rendered: no joins between takes' };
+  }
+  writeFileSync(join(sceneDir, coverageEditFile(unit.outputFile)), `${JSON.stringify(edit, null, 2)}\n`);
+  writeFileSync(join(sceneDir, coverageCutListFile(unit.outputFile)), `${JSON.stringify(coverageCutList(edit), null, 2)}\n`);
+
+  const shotPaths = renderCoverageClips(edit, { baseDir: sceneDir, outputDir: sceneDir, archiveExisting });
+  const libraryDir = join(episodeDir, 'media-library', `scene-${String(sceneNumber).padStart(2, '0')}`);
+  for (const path of shotPaths) copyFileSync(path, join(libraryDir, basename(path)));
+  console.log(`  Coverage edit: ${coverageCutCount(edit) + 1} piece(s) across ${shots.length} shot(s) from ${takes.length} take(s) → ${join(sceneDir, coverageEditFile(unit.outputFile))}`);
+
+  let offset = 0;
+  unit.segments = shotPaths.map((path, index) => {
+    const durationSec = Number(getVideoDuration(path).toFixed(3));
+    const segment: GenerationUnitSegment = {
+      shotNumber: shots[index].shotNumber,
+      ...(shots[index].shotIdSuffix ? { shotIdSuffix: shots[index].shotIdSuffix } : {}),
+      startOffsetSec: scriptedSegments[index]?.startOffsetSec ?? Number(offset.toFixed(3)),
+      durationSec,
+      outputFile: basename(path),
+    };
+    offset += durationSec;
+    return segment;
+  });
+  unit.renderedDurationSec = Number(getVideoDuration(join(sceneDir, unit.outputFile)).toFixed(3));
+  for (const [index, shot] of shots.entries()) {
+    await saveSingleShotMetadata(series, shot, shotPaths[index], { ...prompts[0], duration: shot.duration }, {
+      generationUnit: unit.unitId,
+      generatedFromUnit: unit.outputFile,
+      unitStartOffsetSec: unit.segments[index].startOffsetSec,
+      unitDurationSec: unit.segments[index].durationSec,
+      montageScene: unit.sceneNumber,
+      ...coverageClipMetadata(edit, index),
+    });
+  }
+  return shotPaths;
+}
+
+/** Front sheets (and object references) for a shot's cast, for the coverage review. */
+function castRefsFor(series: SeriesState, names: string[]): Array<{ name: string; file: string }> {
+  const refs: Array<{ name: string; file: string }> = [];
+  for (const name of names) {
+    const member = series.characters.find(c => c.name.toUpperCase() === name.toUpperCase());
+    if (!member) continue;
+    const dir = getCharacterDir(series, member.name);
+    const file = ['front.png', 'anchor.png', 'three-quarter.png'].map(f => join(dir, f)).find(path => existsSync(path));
+    if (file) refs.push({ name: member.name, file });
+  }
+  return refs;
 }
 
 async function renderMultiShotUnitUntilSuccess(
@@ -2660,6 +2869,8 @@ export interface GenerateEpisodeVideosOptions {
    * shot's id.
    */
   onlyUnits?: ReadonlySet<number>;
+  /** Coverage takes (rule 68): the vision model that checks the intercut's joins, and `--add-coverage`. */
+  coverage?: CoverageRun;
 }
 
 interface PreparedUnit {
@@ -2814,7 +3025,7 @@ export async function generateEpisodeVideos(
       );
     }
     if (unit.unitType === 'montage') {
-      return renderMontageUnit(client, series, unitShots, unit, sceneDir);
+      return renderMontageUnit(client, series, unitShots, unit, sceneDir, options.coverage);
     }
     return renderMultiShotUnitUntilSuccess(
       client,
