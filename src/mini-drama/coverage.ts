@@ -382,7 +382,7 @@ export function coverageTakeFromCut(take: number, master: string, masterPath: st
 
 // ---- Checking the joins -------------------------------------------------------------
 
-const JOIN_SYSTEM_PROMPT = `You are a film-continuity supervisor checking ONE cut in a multi-camera edit. Shot A and shot B are the SAME moment of the same scene, filmed by two cameras from different positions; the edit cuts from A to B. Images 1 and 2 are the end of A (its middle, then its last frame). Images 3 and 4 are the start of B (its first frame, then its middle). Any further images are references for people and objects, named in the request.
+const JOIN_SYSTEM_PROMPT = `You are a film-continuity supervisor checking ONE cut in an edit that cuts between takes of one scene, filmed from different camera positions. Usually shot B is the SAME moment as the end of shot A, seen by another camera. When the request says the cut is also a change of shot, B starts the script's next shot straight after A, and may frame another part of the place or other people. Images 1 and 2 are the end of A (its middle, then its last frame). Images 3 and 4 are the start of B (its first frame, then its middle). Any further images are references for people and objects, named in the request.
 Answer each question by looking hard at the frames. Describe before you judge.
 - people: for each person who appears in BOTH shots, the same face, hair and clothes? same, different, or n/a when no person appears in both.
 - missing: B's camera sees the same moment from elsewhere. Is anyone or anything that A shows, and that B's framing is wide enough and pointed the right way to include, absent from B? "missing" or "none". A close-up that leaves people out of frame is "none".
@@ -451,7 +451,7 @@ export async function checkCoverageJoin(
   model: string,
   a: CoverageJoinSide,
   b: CoverageJoinSide,
-  options: { framesDir: string; text?: string; refs?: Array<{ name: string; file: string }> },
+  options: { framesDir: string; text?: string; refs?: Array<{ name: string; file: string }>; nextShot?: boolean },
 ): Promise<{ verdict: VideoQaVerdict; issues: string[]; errored?: boolean }> {
   try {
     mkdirSync(options.framesDir, { recursive: true });
@@ -473,13 +473,14 @@ export async function checkCoverageJoin(
     const refs = (options.refs ?? []).filter(ref => existsSync(ref.file)).slice(0, 3);
     for (const ref of refs) images.push(visionDataUri(ref.file));
     const text = [
+      options.nextShot ? 'This cut is also a change of shot: B starts the next shot of the scene, straight after A.' : '',
       options.text ? `The shots should show: ${options.text}` : '',
       ...refs.map((ref, i) => `Image ${5 + i} is the reference for ${ref.name}.`),
     ].filter(Boolean).join('\n');
     const reply = await client.chatJson<unknown>({
       model,
       systemPrompt: JOIN_SYSTEM_PROMPT,
-      userPrompt: `${text ? `${text}\n` : ''}Does the cut from ${a.label} to ${b.label} hold together as two cameras on one moment?`,
+      userPrompt: `${text ? `${text}\n` : ''}Does the cut from ${a.label} to ${b.label} hold together ${options.nextShot ? 'as the next shot' : 'as two cameras on one moment'}?`,
       images,
       // Reasoning vision models spend most of the budget thinking (rule 47).
       maxTokens: 8000,
@@ -570,6 +571,7 @@ export async function reviewCoverageEdit(planned: CoverageEdit, review: Coverage
       sideOf(edit, review.baseDir, join.to.index, join.to.piece),
       {
         framesDir: review.framesDir,
+        nextShot: join.from.index !== join.to.index,
         text: review.text?.(join.to.index),
         refs: [...(review.refs?.(join.from.index) ?? []), ...(review.refs?.(join.to.index) ?? [])]
           .filter((ref, i, all) => all.findIndex(other => other.file === ref.file) === i),

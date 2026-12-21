@@ -135,12 +135,15 @@ test('an approved plan covers the takes: a change of coverage, or a plan made be
   assert.deepEqual(inputs.settings.coverage, { takes: 2, hookTakes: 3, minSec: 10 });
 
   const off = packagingInputs(script, series(dir, { coverageTakes: 1, coverageHookTakes: 1 }));
+  assert.equal(off.settings.coverage, undefined, 'coverage off leaves no trace');
   assert.notEqual(hashPackagingInputs(inputs), hashPackagingInputs(off));
-  assert.ok(describePackagingChanges(inputs, off).some(c => c.startsWith('coverage takes: 2 takes for units of 10 s or more, 3 for the hook → off')), describePackagingChanges(inputs, off).join('\n'));
+  assert.ok(describePackagingChanges(inputs, off).some(c => c.startsWith('coverage takes: 2 takes for units of 10 s or more, 3 for the hook → one take a unit')), describePackagingChanges(inputs, off).join('\n'));
 
+  // A plan approved before coverage existed: stale by default, and applies again under --no-coverage.
   const before = structuredClone(inputs);
   delete before.settings.coverage;
-  assert.ok(describePackagingChanges(before, inputs).some(c => c.startsWith('coverage takes: none (the plan was made before coverage takes) → 2 takes')));
+  assert.ok(describePackagingChanges(before, inputs).some(c => c.startsWith('coverage takes: one take a unit → 2 takes')));
+  assert.equal(hashPackagingInputs(before), hashPackagingInputs(off));
 
   assert.equal(packagingInputs(script, series(dir, { montageGrammar: 'sequence' })).settings.coverage, undefined);
   assert.equal(packagingInputs(script, series(dir, { montageModel: 'minimax-h3-max-reference-to-video' })).settings.coverage, undefined);
@@ -268,6 +271,19 @@ test('the review repairs a failed join with another take, or removes the cut, ch
   assert.equal(merged.qa.checks.find(c => c.verdict === 'FLAG-CRITICAL').fix, 'cut removed: the piece before holds on');
 
   assert.deepEqual(two.shots[0].pieces.map(p => p.take), [1, 2, 1, 2, 1], 'the review works on a copy');
+
+  // A join that is also the script's cut to the next shot is judged as one.
+  const twoShots = planCoverageEdit({
+    unitId: 'u', cutSec: 4,
+    shots: [{ id: '1', file: 'shot-001.mp4', speech: false }, { id: '2', file: 'shot-002.mp4', speech: false }],
+    takes: [take(1, [[0, 96], [96, 240]]), take(2, [[0, 96], [96, 240]])],
+  });
+  assert.deepEqual(twoShots.shots.map(s => s.pieces.map(p => p.take)), [[1], [1, 2]]);
+  const seen = stub('nothing');
+  await reviewCoverageEdit({ ...twoShots, shots: [{ ...twoShots.shots[0], pieces: [{ ...twoShots.shots[0].pieces[0], take: 2, from: 0 }] }, twoShots.shots[1]] },
+    { client: seen, model: 'vision', baseDir: dir, framesDir: join(dir, 'frames') });
+  assert.ok(seen.calls.some(prompt => prompt.startsWith('This cut is also a change of shot') && prompt.endsWith('hold together as the next shot?')), seen.calls.join('\n'));
+  assert.ok(seen.calls.some(prompt => !prompt.includes('change of shot') && prompt.endsWith('as two cameras on one moment?')));
 
   // A reply that does not answer is unchecked: the cut stays, and the edit says so.
   const unread = await reviewCoverageEdit(two, { client: { async chatJson() { return { people: 'yes' }; } }, model: 'vision', baseDir: dir, framesDir: join(dir, 'frames') });

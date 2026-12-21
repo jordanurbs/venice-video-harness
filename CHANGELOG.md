@@ -20,7 +20,8 @@
   `export-timeline` lays each piece out from its take's master (source in
   points in all three formats, a cut shot's sound on lane −4).
   `plan-generations` quotes every take, and an approval covers the coverage
-  settings, so plans approved before this change must be approved again. New
+  settings: a plan approved before this change is approved again, or rendered
+  with `--no-coverage` as the one take a unit it was approved for. New
   flags: `generate-videos --no-coverage`, `--add-coverage`. New settings:
   `videoDefaults.coverageTakes`, `coverageHookTakes`, `coverageMinSec`,
   `coverageCutSec`; per shot, `coverageAngles`. New command: `venice-video

@@ -79,8 +79,12 @@ export function packagingInputs(
   const shotList = grammar === 'shots';
   // Coverage takes multiply a unit's generations and its spend (rule 68), so
   // an approval covers them; models that stage their own framing take none.
-  const coverage = shotList && !modelWantsSimplePrompt(resolveMontageModel(videoDefaults))
-    ? { takes: resolveCoverageTakes(videoDefaults), hookTakes: resolveCoverageHookTakes(videoDefaults), minSec: resolveCoverageMinSec(videoDefaults) }
+  // Off, they leave no trace: a plan approved before coverage existed applies
+  // again under --no-coverage, as the one take a unit it was approved for.
+  const takes = resolveCoverageTakes(videoDefaults);
+  const hookTakes = resolveCoverageHookTakes(videoDefaults);
+  const coverage = shotList && !modelWantsSimplePrompt(resolveMontageModel(videoDefaults)) && (takes > 1 || hookTakes > 1)
+    ? { takes, hookTakes, minSec: resolveCoverageMinSec(videoDefaults) }
     : undefined;
   return {
     settings: montage
@@ -140,12 +144,10 @@ export function describePackagingChanges(
   if (both('maxSec') && was.maxSec !== now.maxSec) changes.push(`montage ceiling: ${was.maxSec} s → ${now.maxSec} s (videoDefaults.montageMaxDurationSec, or the montage model's own ceiling)`);
   if (both('minSec') && was.minSec !== now.minSec) changes.push(`montage floor: ${was.minSec} s → ${now.minSec} s (the montage model's shortest duration)`);
   if (now.montage && was.montage && JSON.stringify(was.coverage ?? null) !== JSON.stringify(now.coverage ?? null)) {
-    const describe = (coverage?: { takes: number; hookTakes: number; minSec: number }): string => (!coverage
-      ? 'none'
-      : coverage.takes <= 1 && coverage.hookTakes <= 1
-        ? 'off'
-        : `${coverage.takes} takes for units of ${coverage.minSec} s or more, ${coverage.hookTakes} for the hook`);
-    changes.push(`coverage takes: ${was.coverage ? describe(was.coverage) : 'none (the plan was made before coverage takes)'} → ${describe(now.coverage)} (videoDefaults.coverageTakes, coverageHookTakes and coverageMinSec, or --no-coverage for one run; rule 68)`);
+    const describe = (coverage?: { takes: number; hookTakes: number; minSec: number }): string => (coverage
+      ? `${coverage.takes} takes for units of ${coverage.minSec} s or more, ${coverage.hookTakes} for the hook`
+      : 'one take a unit');
+    changes.push(`coverage takes: ${describe(was.coverage)} → ${describe(now.coverage)} (videoDefaults.coverageTakes, coverageHookTakes and coverageMinSec; --no-coverage renders one take a unit for one run; rule 68)`);
   }
 
   const idsBefore = before.shots.map(shot => shot.id);
